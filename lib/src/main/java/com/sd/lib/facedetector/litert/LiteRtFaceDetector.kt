@@ -16,6 +16,9 @@ import kotlin.math.min
 
 private const val INPUT_SIZE = LiteRtRuntime.INPUT_SIZE
 private const val SUPPRESSION_THRESHOLD = 0.3f
+private val FACE_BOX_AREA_COMPARATOR = compareByDescending<FaceDetection> { detection ->
+  detection.faceBox.width() * detection.faceBox.height()
+}.thenByDescending(FaceDetection::confidence)
 
 /**
  * 默认的 [FaceDetector] 实现。
@@ -70,6 +73,7 @@ internal class LiteRtFaceDetector(
       suppressionThreshold = SUPPRESSION_THRESHOLD,
       maxFaces = maxFaces,
     ).mapNotNull { detection -> detection.toFaceDetection(transform, rotation) }
+      .sortedWith(FACE_BOX_AREA_COMPARATOR)
   }
 
   override fun close() = synchronized(this) {

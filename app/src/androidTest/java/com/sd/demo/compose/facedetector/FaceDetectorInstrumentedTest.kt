@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.sd.lib.facedetector.FaceDetection
 import com.sd.lib.facedetector.FaceDetector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,12 +80,31 @@ class FaceDetectorInstrumentedTest {
         val result = detector.detect(bitmap)
 
         assertFalse("已知人脸图片应至少检测到一张人脸", result.isEmpty())
+        assertSortedByFaceBoxArea(result)
         val box = result.first().faceBox
         assertEquals(70.75f, box.left, BOX_TOLERANCE)
         assertEquals(28.75f, box.top, BOX_TOLERANCE)
         assertEquals(129.25f, box.right, BOX_TOLERANCE)
         assertEquals(87.25f, box.bottom, BOX_TOLERANCE)
         assertTrue(result.first().confidence >= 0.5f)
+      }
+    } finally {
+      bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun detect_resultsAreSortedByFaceBoxArea() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val bitmap = loadPortrait()
+
+    try {
+      FaceDetector.create(minConfidence = 0.0f, maxFaces = 5).use { detector ->
+        detector.init(context)
+        val result = detector.detect(bitmap)
+
+        assertTrue("排序测试需要至少两个人脸候选框", result.size >= 2)
+        assertSortedByFaceBoxArea(result)
       }
     } finally {
       bitmap.recycle()
@@ -165,6 +185,20 @@ class FaceDetectorInstrumentedTest {
     val imageBytes = Base64.decode(encodedImage, Base64.DEFAULT)
     return requireNotNull(BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)) {
       "无法解码人脸检测测试图片"
+    }
+  }
+
+  private fun assertSortedByFaceBoxArea(detections: List<FaceDetection>) {
+    detections.zipWithNext().forEach { (first, second) ->
+      val firstArea = first.faceBox.width() * first.faceBox.height()
+      val secondArea = second.faceBox.width() * second.faceBox.height()
+      assertTrue(
+        "检测结果应按人脸框面积从大到小排列",
+        firstArea >= secondArea,
+      )
+      if (firstArea == secondArea) {
+        assertTrue("面积相同时应按置信度从高到低排列", first.confidence >= second.confidence)
+      }
     }
   }
 
