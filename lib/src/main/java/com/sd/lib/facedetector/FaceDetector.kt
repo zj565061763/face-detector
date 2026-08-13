@@ -3,6 +3,7 @@ package com.sd.lib.facedetector
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RectF
+import com.sd.lib.facedetector.litert.LiteRtFaceDetector
 import java.io.Closeable
 
 /**
@@ -42,10 +43,8 @@ interface FaceDetector : Closeable {
       maxFaces: Int = 1,
     ): FaceDetector = LiteRtFaceDetector(
       context = context,
-      detectorOptions = FaceDetectorOptions(
-        minConfidence = minConfidence,
-        maxFaces = maxFaces,
-      ),
+      minConfidence = minConfidence,
+      maxFaces = maxFaces,
     )
   }
 }
@@ -60,16 +59,3 @@ data class FaceDetection(
   val faceBox: RectF,
   val confidence: Float,
 )
-
-/** 默认 LiteRT 人脸检测器的内部配置。 */
-internal data class FaceDetectorOptions(
-  val minConfidence: Float,
-  val maxFaces: Int,
-) {
-  init {
-    require(minConfidence in 0.0f..1.0f) {
-      "minConfidence 必须位于 [0, 1]，当前值为 $minConfidence"
-    }
-    require(maxFaces > 0) { "maxFaces 必须大于 0，当前值为 $maxFaces" }
-  }
-}
