@@ -75,9 +75,13 @@ internal class LiteRtFaceDetector(
   override fun close() = synchronized(this) {
     if (!closed) {
       closed = true
-      runtime?.close()
+      val runtimeToClose = runtime
       runtime = null
-      inputBitmap.recycle()
+      try {
+        runtimeToClose?.close()
+      } finally {
+        inputBitmap.recycle()
+      }
     }
   }
 

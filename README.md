@@ -1,9 +1,9 @@
-[![Maven Central](https://img.shields.io/maven-central/v/io.github.zj565061763.android/face)](https://central.sonatype.com/search?q=g:io.github.zj565061763.android+face)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.zj565061763.android/face-detector)](https://central.sonatype.com/search?q=g:io.github.zj565061763.android+face-detector)
 
 # Gradle
 
 ```kotlin
-implementation("io.github.zj565061763.android:face:$version")
+implementation("io.github.zj565061763.android:face-detector:$version")
 ```
 
 # 使用方式
