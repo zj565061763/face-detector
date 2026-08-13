@@ -159,7 +159,7 @@ class LiteRtFaceDetector @JvmOverloads constructor(
 
   private fun createRuntime(assets: AssetManager): LiteRtRuntime {
     val interpreterOptions = Interpreter.Options().apply {
-      setNumThreads(detectorOptions.numThreads)
+      setNumThreads(1)
       setUseXNNPACK(true)
     }
     val interpreter = Interpreter(loadModel(assets), interpreterOptions)

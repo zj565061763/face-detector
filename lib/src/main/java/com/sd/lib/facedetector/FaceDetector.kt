@@ -58,7 +58,6 @@ data class FaceDetectorOptions @JvmOverloads constructor(
   val minConfidence: Float = 0.5f,
   val suppressionThreshold: Float = 0.3f,
   val maxFaces: Int = 1,
-  val numThreads: Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 4),
 ) {
   init {
     require(minConfidence in 0.0f..1.0f) {
@@ -68,6 +67,5 @@ data class FaceDetectorOptions @JvmOverloads constructor(
       "suppressionThreshold 必须位于 [0, 1]，当前值为 $suppressionThreshold"
     }
     require(maxFaces > 0) { "maxFaces 必须大于 0，当前值为 $maxFaces" }
-    require(numThreads > 0) { "numThreads 必须大于 0，当前值为 $numThreads" }
   }
 }
