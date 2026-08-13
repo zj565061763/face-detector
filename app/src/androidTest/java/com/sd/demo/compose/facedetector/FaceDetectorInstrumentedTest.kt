@@ -12,6 +12,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.sd.lib.facedetector.FaceDetector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,6 +22,38 @@ import org.junit.runner.RunWith
 /** LiteRT 人脸检测器的设备端集成测试。 */
 @RunWith(AndroidJUnit4::class)
 class FaceDetectorInstrumentedTest {
+  @Test
+  fun runtime_isCreatedLazilyAndReused() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+    val detector = FaceDetector.create(context)
+    val runtimeField = detector.javaClass.getDeclaredField("runtime").apply { isAccessible = true }
+
+    try {
+      assertNull("create() 不应初始化 LiteRT", runtimeField.get(detector))
+      detector.detect(bitmap)
+      val firstRuntime = runtimeField.get(detector)
+      assertNotNull("第一次 detect() 应初始化 LiteRT", firstRuntime)
+
+      detector.detect(bitmap)
+      assertSame("后续 detect() 应复用 LiteRT", firstRuntime, runtimeField.get(detector))
+    } finally {
+      detector.close()
+      bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun close_beforeDetect_doesNotInitializeRuntime() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val detector = FaceDetector.create(context)
+    val runtimeField = detector.javaClass.getDeclaredField("runtime").apply { isAccessible = true }
+
+    detector.close()
+
+    assertNull(runtimeField.get(detector))
+  }
+
   @Test
   fun detect_knownPortraitReturnsExpectedRect() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext

@@ -13,7 +13,7 @@ implementation("io.github.zj565061763.android:face:$version")
 ```kotlin
 val detector = FaceDetector.create(context)
 
-// detect() 是阻塞操作，请在工作线程中调用。
+// detect() 是阻塞操作，请在工作线程中调用；第一次调用还会加载并初始化模型。
 val faces = detector.detect(bitmap)
 faces.forEach { face ->
   val box = face.faceBox

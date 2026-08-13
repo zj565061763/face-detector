@@ -9,6 +9,7 @@ import java.io.Closeable
  * 检测位图中的人脸。
  *
  * [detect] 是阻塞操作。处理大图或摄像头帧时，应当在工作线程中调用。
+ * 第一次调用 [detect] 时还会加载模型并初始化 LiteRT，耗时通常高于后续调用。
  * 实现类必须返回输入位图未旋转坐标系中的人脸框。
  */
 interface FaceDetector : Closeable {

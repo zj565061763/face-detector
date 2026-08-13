@@ -31,32 +31,20 @@ internal class LiteRtFaceDetector(
   context: Context,
   private val detectorOptions: FaceDetectorOptions,
 ) : FaceDetector {
-  private val inputBitmap: Bitmap
-  private val inputCanvas: Canvas
-  private val inputPaint: Paint
-  private val inputPixels: IntArray
-  private val runtime: LiteRtRuntime
-
-  init {
-    val bitmap = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
-    try {
-      inputBitmap = bitmap
-      inputCanvas = Canvas(bitmap)
-      inputPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-      inputPixels = IntArray(INPUT_SIZE * INPUT_SIZE)
-      runtime = createRuntime(context.applicationContext.assets)
-    } catch (throwable: Throwable) {
-      // 构造失败时调用方拿不到实例，因此必须在这里释放已经创建的 Bitmap。
-      bitmap.recycle()
-      throw throwable
-    }
-  }
+  private val assets = context.applicationContext.assets
+  private val inputBitmap = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
+  private val inputCanvas = Canvas(inputBitmap)
+  private val inputPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+  private val inputPixels = IntArray(INPUT_SIZE * INPUT_SIZE)
+  private var runtime: LiteRtRuntime? = null
 
   @Volatile
   private var closed = false
 
   /**
    * 同步执行人脸检测。
+   *
+   * 首次调用会加载模型并创建 LiteRT 解释器，耗时通常高于后续调用。
    *
    * 支持从多个线程安全调用。由于一个 LiteRT 解释器同一时间只能执行一次推理，
    * 多个调用会按顺序执行。
@@ -66,9 +54,11 @@ internal class LiteRtFaceDetector(
   override fun detect(image: Bitmap, rotationDegrees: Int): List<FaceDetection> = synchronized(this) {
     check(!closed) { "FaceDetector 已关闭" }
     require(!image.isRecycled) { "输入图片不能是已回收的 Bitmap" }
-    val rotation = ImageRotation(image.width, image.height, rotationDegrees)
 
-    val transform = writeInput(image, rotation)
+    val rotation = ImageRotation(image.width, image.height, rotationDegrees)
+    val runtime = runtime ?: createRuntime(assets).also { runtime = it }
+
+    val transform = writeInput(image, rotation, runtime)
     runtime.boxesBuffer.rewind()
     runtime.scoresBuffer.rewind()
     runtime.interpreter.runForMultipleInputsOutputs(
@@ -93,12 +83,17 @@ internal class LiteRtFaceDetector(
   override fun close() = synchronized(this) {
     if (!closed) {
       closed = true
-      runtime.interpreter.close()
+      runtime?.interpreter?.close()
+      runtime = null
       inputBitmap.recycle()
     }
   }
 
-  private fun writeInput(image: Bitmap, rotation: ImageRotation): LetterboxTransform {
+  private fun writeInput(
+    image: Bitmap,
+    rotation: ImageRotation,
+    runtime: LiteRtRuntime,
+  ): LetterboxTransform {
     val softwareImage = if (
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && image.config == Bitmap.Config.HARDWARE
     ) {
