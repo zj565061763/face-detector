@@ -25,6 +25,8 @@ android {
 
 dependencies {
   implementation(libs.google.litert)
+  testImplementation(libs.junit)
+  testImplementation(libs.truth)
 }
 
 mavenPublishing {

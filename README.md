@@ -23,4 +23,12 @@ faces.forEach { face ->
 detector.close()
 ```
 
+CameraX 的分析帧像素通常尚未按显示方向旋转。可以直接传入
+`ImageProxy.imageInfo.rotationDegrees`；检测器会在模型预处理时应用旋转，但返回框仍属于
+原始 Bitmap 坐标系，便于继续映射到预览：
+
+```kotlin
+val faces = detector.detect(bitmap, imageProxy.imageInfo.rotationDegrees)
+```
+
 内置的 BlazeFace 模型适合检测近距离（约两米以内）且在画面中较为明显的人脸。

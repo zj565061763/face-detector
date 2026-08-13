@@ -1,0 +1,120 @@
+package com.sd.lib.facedetector
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.JUnit4
+import kotlin.math.ln
+
+/** BlazeFace 后处理逻辑的 JVM 单元测试。 */
+@RunWith(JUnit4::class)
+class BlazeFacePostProcessorTest {
+  @Test
+  fun anchors_matchShortRangeModelLayout() {
+    assertThat(BlazeFacePostProcessor.anchorCount()).isEqualTo(896)
+    assertAnchor(0, 0.03125f, 0.03125f)
+    assertAnchor(511, 0.96875f, 0.96875f)
+    assertAnchor(512, 0.0625f, 0.0625f)
+  }
+
+  @Test
+  fun process_decodesAndMergesOverlappingBoxes() {
+    val boxes = FloatArray(896 * 16)
+    val scores = lowScores()
+    setBox(boxes, 0, 0.0f, 0.0f, 64.0f, 64.0f)
+    setBox(boxes, 1, 12.8f, 0.0f, 64.0f, 64.0f)
+    scores[0] = logit(0.8f)
+    scores[1] = logit(0.6f)
+
+    val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 0.3f, 10)
+
+    assertThat(result).hasSize(1)
+    assertThat(result[0].confidence).isWithin(0.00001f).of(0.8f)
+    assertThat(result[0].left).isWithin(0.00001f).of(-0.17589286f)
+    assertThat(result[0].right).isWithin(0.00001f).of(0.32410714f)
+  }
+
+  @Test
+  fun process_filtersLowConfidenceAndHonorsMaxFaces() {
+    val boxes = FloatArray(896 * 16)
+    val scores = lowScores()
+    setBox(boxes, 0, 0.0f, 0.0f, 16.0f, 16.0f)
+    setBox(boxes, 510, 0.0f, 0.0f, 16.0f, 16.0f)
+    scores[0] = logit(0.9f)
+    scores[510] = logit(0.8f)
+
+    val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 0.3f, 1)
+
+    assertThat(result).hasSize(1)
+    assertThat(result[0].confidence).isGreaterThan(0.89f)
+  }
+
+  @Test
+  fun process_thresholdOneDisablesSuppression() {
+    val boxes = FloatArray(896 * 16)
+    val scores = lowScores()
+    setBox(boxes, 0, 0.0f, 0.0f, 64.0f, 64.0f)
+    setBox(boxes, 1, 12.8f, 0.0f, 64.0f, 64.0f)
+    scores[0] = logit(0.8f)
+    scores[1] = logit(0.6f)
+
+    val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 1.0f, 10)
+
+    assertThat(result).hasSize(2)
+  }
+
+  @Test
+  fun process_ignoresNonFiniteScoreWithoutSuppressingValidBox() {
+    val boxes = FloatArray(896 * 16)
+    val scores = lowScores()
+    setBox(boxes, 0, 0.0f, 0.0f, 64.0f, 64.0f)
+    setBox(boxes, 1, 0.0f, 0.0f, 64.0f, 64.0f)
+    scores[0] = Float.NaN
+    scores[1] = logit(0.8f)
+
+    val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 0.3f, 10)
+
+    assertThat(result).hasSize(1)
+    assertThat(result[0].confidence).isWithin(0.00001f).of(0.8f)
+  }
+
+  @Test
+  fun process_ignoresNonFiniteCoordinatesWithoutSuppressingValidBox() {
+    val boxes = FloatArray(896 * 16)
+    val scores = lowScores()
+    setBox(boxes, 0, Float.POSITIVE_INFINITY, 0.0f, 64.0f, 64.0f)
+    setBox(boxes, 1, 0.0f, 0.0f, 64.0f, 64.0f)
+    scores[0] = logit(0.9f)
+    scores[1] = logit(0.8f)
+
+    val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 0.3f, 10)
+
+    assertThat(result).hasSize(1)
+    assertThat(result[0].confidence).isWithin(0.00001f).of(0.8f)
+  }
+
+  private fun assertAnchor(index: Int, expectedX: Float, expectedY: Float) {
+    val anchor = BlazeFacePostProcessor.anchorAt(index)
+    assertThat(anchor.first).isWithin(0.000001f).of(expectedX)
+    assertThat(anchor.second).isWithin(0.000001f).of(expectedY)
+  }
+
+  private fun lowScores(): FloatArray = FloatArray(896) { -100.0f }
+
+  private fun setBox(
+    boxes: FloatArray,
+    index: Int,
+    centerX: Float,
+    centerY: Float,
+    width: Float,
+    height: Float,
+  ) {
+    val offset = index * 16
+    boxes[offset] = centerX
+    boxes[offset + 1] = centerY
+    boxes[offset + 2] = width
+    boxes[offset + 3] = height
+  }
+
+  private fun logit(probability: Float): Float = ln(probability / (1.0f - probability))
+}

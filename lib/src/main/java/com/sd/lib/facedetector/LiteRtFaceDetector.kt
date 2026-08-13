@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RectF
 import android.os.Build
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
@@ -60,12 +59,14 @@ class LiteRtFaceDetector @JvmOverloads constructor(
    * 支持从多个线程安全调用。由于一个 LiteRT 解释器同一时间只能执行一次推理，
    * 多个调用会按顺序执行。
    */
-  override fun detect(image: Bitmap): List<FaceDetection> = synchronized(this) {
+  override fun detect(image: Bitmap): List<FaceDetection> = detect(image, rotationDegrees = 0)
+
+  override fun detect(image: Bitmap, rotationDegrees: Int): List<FaceDetection> = synchronized(this) {
     check(!closed) { "FaceDetector 已关闭" }
     require(!image.isRecycled) { "输入图片不能是已回收的 Bitmap" }
-    require(image.width > 0 && image.height > 0) { "输入图片的宽高必须大于 0" }
+    val rotation = ImageRotation(image.width, image.height, rotationDegrees)
 
-    val transform = writeInput(image)
+    val transform = writeInput(image, rotation)
     runtime.boxesBuffer.rewind()
     runtime.scoresBuffer.rewind()
     runtime.interpreter.runForMultipleInputsOutputs(
@@ -84,7 +85,7 @@ class LiteRtFaceDetector @JvmOverloads constructor(
       minConfidence = detectorOptions.minConfidence,
       suppressionThreshold = detectorOptions.suppressionThreshold,
       maxFaces = detectorOptions.maxFaces,
-    ).mapNotNull { detection -> detection.toFaceDetection(transform, image.width, image.height) }
+    ).mapNotNull { detection -> detection.toFaceDetection(transform, rotation) }
   }
 
   override fun close() = synchronized(this) {
@@ -95,7 +96,7 @@ class LiteRtFaceDetector @JvmOverloads constructor(
     }
   }
 
-  private fun writeInput(image: Bitmap): LetterboxTransform {
+  private fun writeInput(image: Bitmap, rotation: ImageRotation): LetterboxTransform {
     val softwareImage = if (
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && image.config == Bitmap.Config.HARDWARE
     ) {
@@ -107,17 +108,19 @@ class LiteRtFaceDetector @JvmOverloads constructor(
     }
 
     try {
-      val scale = min(INPUT_SIZE.toFloat() / image.width, INPUT_SIZE.toFloat() / image.height)
-      val scaledWidth = image.width * scale
-      val scaledHeight = image.height * scale
+      val scale = min(
+        INPUT_SIZE.toFloat() / rotation.uprightWidth,
+        INPUT_SIZE.toFloat() / rotation.uprightHeight,
+      )
+      val scaledWidth = rotation.uprightWidth * scale
+      val scaledHeight = rotation.uprightHeight * scale
       val paddingX = (INPUT_SIZE - scaledWidth) / 2.0f
       val paddingY = (INPUT_SIZE - scaledHeight) / 2.0f
 
       inputBitmap.eraseColor(Color.BLACK)
       inputCanvas.drawBitmap(
         softwareImage,
-        null,
-        RectF(paddingX, paddingY, paddingX + scaledWidth, paddingY + scaledHeight),
+        rotation.rawToUprightMatrix(scale, paddingX, paddingY),
         inputPaint,
       )
       inputBitmap.getPixels(inputPixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
@@ -137,24 +140,18 @@ class LiteRtFaceDetector @JvmOverloads constructor(
 
   private fun NormalizedDetection.toFaceDetection(
     transform: LetterboxTransform,
-    imageWidth: Int,
-    imageHeight: Int,
+    rotation: ImageRotation,
   ): FaceDetection? {
     val left = (this.left * INPUT_SIZE - transform.paddingX) / transform.scale
     val top = (this.top * INPUT_SIZE - transform.paddingY) / transform.scale
     val right = (this.right * INPUT_SIZE - transform.paddingX) / transform.scale
     val bottom = (this.bottom * INPUT_SIZE - transform.paddingY) / transform.scale
-    val box = FaceBox(
-      left = left.coerceIn(0.0f, imageWidth.toFloat()),
-      top = top.coerceIn(0.0f, imageHeight.toFloat()),
-      right = right.coerceIn(0.0f, imageWidth.toFloat()),
-      bottom = bottom.coerceIn(0.0f, imageHeight.toFloat()),
+    return rotation.mapUprightDetectionToRaw(
+      FaceDetection(
+        faceBox = FaceBox(left, top, right, bottom),
+        confidence = confidence,
+      ),
     )
-    return if (box.width > 0.0f && box.height > 0.0f) {
-      FaceDetection(box, confidence)
-    } else {
-      null
-    }
   }
 
   private fun createRuntime(assets: AssetManager): LiteRtRuntime {

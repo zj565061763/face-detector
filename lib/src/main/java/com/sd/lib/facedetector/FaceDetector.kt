@@ -18,6 +18,14 @@ interface FaceDetector : Closeable {
    */
   fun detect(image: Bitmap): List<FaceDetection>
 
+  /**
+   * 检测需要顺时针旋转 [rotationDegrees] 后才能正立显示的 [image]。
+   *
+   * [rotationDegrees] 必须为 0、90、180 或 270。返回的人脸框始终属于未旋转的原始
+   * [image] 坐标系，因此可以直接交给使用原始相机帧坐标的预览变换。
+   */
+  fun detect(image: Bitmap, rotationDegrees: Int): List<FaceDetection>
+
   companion object {
     /** 创建默认的 LiteRT 本地实现，检测过程不会访问网络。 */
     @JvmStatic
