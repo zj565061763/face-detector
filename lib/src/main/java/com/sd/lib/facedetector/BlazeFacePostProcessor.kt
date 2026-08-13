@@ -1,0 +1,180 @@
+package com.sd.lib.facedetector
+
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+
+/** MediaPipe 短距离 BlazeFace 模型的后处理器。 */
+internal object BlazeFacePostProcessor {
+  private const val INPUT_SIZE = 128.0f
+  private const val NUM_BOXES = 896
+  private const val NUM_COORDS = 16
+  private const val SCORE_CLIPPING_THRESHOLD = 100.0f
+
+  private val anchors: List<Anchor> = generateAnchors()
+
+  fun process(
+    rawBoxes: FloatArray,
+    rawScores: FloatArray,
+    minConfidence: Float,
+    suppressionThreshold: Float,
+    maxFaces: Int,
+  ): List<NormalizedDetection> {
+    require(rawBoxes.size == NUM_BOXES * NUM_COORDS) {
+      "人脸框数据应包含 ${NUM_BOXES * NUM_COORDS} 个值，实际收到 ${rawBoxes.size} 个"
+    }
+    require(rawScores.size == NUM_BOXES) {
+      "置信度数据应包含 $NUM_BOXES 个值，实际收到 ${rawScores.size} 个"
+    }
+
+    val decoded = ArrayList<NormalizedDetection>()
+    for (index in 0 until NUM_BOXES) {
+      val confidence = sigmoid(rawScores[index])
+      if (!confidence.isFinite() || confidence < minConfidence) continue
+
+      val offset = index * NUM_COORDS
+      val anchor = anchors[index]
+      // reverse_output_order=true 时，输出顺序为：中心点 X、中心点 Y、宽、高。
+      val centerX = rawBoxes[offset] / INPUT_SIZE + anchor.centerX
+      val centerY = rawBoxes[offset + 1] / INPUT_SIZE + anchor.centerY
+      val width = rawBoxes[offset + 2] / INPUT_SIZE
+      val height = rawBoxes[offset + 3] / INPUT_SIZE
+      if (
+        !centerX.isFinite() ||
+        !centerY.isFinite() ||
+        !width.isFinite() ||
+        !height.isFinite() ||
+        width <= 0.0f ||
+        height <= 0.0f
+      ) {
+        continue
+      }
+
+      decoded += NormalizedDetection(
+        left = centerX - width / 2.0f,
+        top = centerY - height / 2.0f,
+        right = centerX + width / 2.0f,
+        bottom = centerY + height / 2.0f,
+        confidence = confidence,
+      )
+    }
+
+    return weightedNonMaxSuppression(
+      detections = decoded.sortedByDescending(NormalizedDetection::confidence),
+      threshold = suppressionThreshold,
+      maxFaces = maxFaces,
+    )
+  }
+
+  internal fun anchorCount(): Int = anchors.size
+
+  internal fun anchorAt(index: Int): Pair<Float, Float> =
+    anchors[index].let { it.centerX to it.centerY }
+
+  private fun sigmoid(value: Float): Float {
+    val clipped = value.coerceIn(-SCORE_CLIPPING_THRESHOLD, SCORE_CLIPPING_THRESHOLD)
+    return (1.0 / (1.0 + exp(-clipped.toDouble()))).toFloat()
+  }
+
+  /** 实现与 MediaPipe 一致的置信度加权 IoU 抑制。 */
+  private fun weightedNonMaxSuppression(
+    detections: List<NormalizedDetection>,
+    threshold: Float,
+    maxFaces: Int,
+  ): List<NormalizedDetection> {
+    var remaining = detections
+    val results = ArrayList<NormalizedDetection>(min(maxFaces, detections.size))
+    while (remaining.isNotEmpty() && results.size < maxFaces) {
+      val reference = remaining.first()
+      val overlapping = ArrayList<NormalizedDetection>()
+      val retained = ArrayList<NormalizedDetection>()
+      for (candidate in remaining) {
+        // 始终处理参考框本身。这样阈值为 1.0 时表示关闭抑制，而不会丢弃检测框。
+        if (candidate === reference || intersectionOverUnion(reference, candidate) > threshold) {
+          overlapping += candidate
+        } else {
+          retained += candidate
+        }
+      }
+
+      var totalScore = 0.0f
+      var left = 0.0f
+      var top = 0.0f
+      var right = 0.0f
+      var bottom = 0.0f
+      for (candidate in overlapping) {
+        totalScore += candidate.confidence
+        left += candidate.left * candidate.confidence
+        top += candidate.top * candidate.confidence
+        right += candidate.right * candidate.confidence
+        bottom += candidate.bottom * candidate.confidence
+      }
+      results += NormalizedDetection(
+        left = left / totalScore,
+        top = top / totalScore,
+        right = right / totalScore,
+        bottom = bottom / totalScore,
+        // 与 MediaPipe 保持一致，合并后保留最高分候选框的置信度。
+        confidence = reference.confidence,
+      )
+      remaining = retained
+    }
+    return results
+  }
+
+  private fun intersectionOverUnion(
+    first: NormalizedDetection,
+    second: NormalizedDetection,
+  ): Float {
+    val intersectionWidth = max(0.0f, min(first.right, second.right) - max(first.left, second.left))
+    val intersectionHeight = max(0.0f, min(first.bottom, second.bottom) - max(first.top, second.top))
+    val intersection = intersectionWidth * intersectionHeight
+    if (intersection <= 0.0f) return 0.0f
+
+    val firstArea = max(0.0f, first.right - first.left) * max(0.0f, first.bottom - first.top)
+    val secondArea = max(0.0f, second.right - second.left) * max(0.0f, second.bottom - second.top)
+    val union = firstArea + secondArea - intersection
+    return if (union > 0.0f) intersection / union else 0.0f
+  }
+
+  /**
+   * 短距离模型的每个步长为 8 的网格包含 2 个锚点，
+   * 每个步长为 16 的网格包含 6 个锚点；所有锚点的固定宽高均为 1。
+   */
+  private fun generateAnchors(): List<Anchor> {
+    val result = ArrayList<Anchor>(NUM_BOXES)
+    appendAnchorGrid(result, gridSize = 16, anchorsPerCell = 2)
+    appendAnchorGrid(result, gridSize = 8, anchorsPerCell = 6)
+    check(result.size == NUM_BOXES)
+    return result
+  }
+
+  private fun appendAnchorGrid(
+    destination: MutableList<Anchor>,
+    gridSize: Int,
+    anchorsPerCell: Int,
+  ) {
+    for (y in 0 until gridSize) {
+      for (x in 0 until gridSize) {
+        val centerX = (x + 0.5f) / gridSize
+        val centerY = (y + 0.5f) / gridSize
+        repeat(anchorsPerCell) {
+          destination += Anchor(centerX, centerY)
+        }
+      }
+    }
+  }
+
+  private data class Anchor(
+    val centerX: Float,
+    val centerY: Float,
+  )
+}
+
+internal data class NormalizedDetection(
+  val left: Float,
+  val top: Float,
+  val right: Float,
+  val bottom: Float,
+  val confidence: Float,
+)
