@@ -9,11 +9,18 @@ import java.io.Closeable
 /**
  * 检测位图中的人脸。
  *
- * [detect] 是阻塞操作。处理大图或摄像头帧时，应当在工作线程中调用。
- * 第一次调用 [detect] 时还会加载模型并初始化 LiteRT，耗时通常高于后续调用。
+ * [init] 和 [detect] 都是阻塞操作，应当在工作线程中调用。检测前必须先调用 [init]；
+ * 初始化失败时，[init] 会直接抛出底层异常，调用方可以明确处理或重试。
  * 实现类必须返回输入位图未旋转坐标系中的人脸框。
  */
 interface FaceDetector : Closeable {
+  /**
+   * 初始化检测器所需的模型和运行时。
+   *
+   * 重复调用会复用已经创建的运行时。初始化失败后仍可再次调用；检测器关闭后不可调用。
+   */
+  fun init(context: Context)
+
   /**
    * 返回在 [image] 中检测到的人脸，结果按置信度从高到低排列。
    *
@@ -38,11 +45,9 @@ interface FaceDetector : Closeable {
     @JvmStatic
     @JvmOverloads
     fun create(
-      context: Context,
       minConfidence: Float = 0.5f,
       maxFaces: Int = 1,
     ): FaceDetector = LiteRtFaceDetector(
-      context = context,
       minConfidence = minConfidence,
       maxFaces = maxFaces,
     )

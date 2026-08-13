@@ -23,35 +23,46 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class FaceDetectorInstrumentedTest {
   @Test
-  fun runtime_isCreatedLazilyAndReused() {
+  fun init_createsRuntimeAndRepeatedInitReusesIt() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
-    val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
-    val detector = FaceDetector.create(context)
+    val detector = FaceDetector.create()
     val runtimeField = detector.javaClass.getDeclaredField("runtime").apply { isAccessible = true }
 
     try {
       assertNull("create() 不应初始化 LiteRT", runtimeField.get(detector))
-      detector.detect(bitmap)
+      detector.init(context)
       val firstRuntime = runtimeField.get(detector)
-      assertNotNull("第一次 detect() 应初始化 LiteRT", firstRuntime)
+      assertNotNull("init() 应初始化 LiteRT", firstRuntime)
 
-      detector.detect(bitmap)
-      assertSame("后续 detect() 应复用 LiteRT", firstRuntime, runtimeField.get(detector))
+      detector.init(context)
+      assertSame("重复 init() 应复用 LiteRT", firstRuntime, runtimeField.get(detector))
     } finally {
       detector.close()
-      bitmap.recycle()
     }
   }
 
   @Test
-  fun close_beforeDetect_doesNotInitializeRuntime() {
-    val context = InstrumentationRegistry.getInstrumentation().targetContext
-    val detector = FaceDetector.create(context)
+  fun close_beforeInit_doesNotInitializeRuntime() {
+    val detector = FaceDetector.create()
     val runtimeField = detector.javaClass.getDeclaredField("runtime").apply { isAccessible = true }
 
     detector.close()
 
     assertNull(runtimeField.get(detector))
+  }
+
+  @Test
+  fun detect_beforeInitThrows() {
+    val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+    val detector = FaceDetector.create()
+
+    try {
+      val error = runCatching { detector.detect(bitmap) }.exceptionOrNull()
+      assertTrue(error is IllegalStateException)
+    } finally {
+      detector.close()
+      bitmap.recycle()
+    }
   }
 
   @Test
@@ -63,7 +74,8 @@ class FaceDetectorInstrumentedTest {
     assertEquals(256, bitmap.height)
 
     try {
-      FaceDetector.create(context, minConfidence = 0.5f, maxFaces = 5).use { detector ->
+      FaceDetector.create(minConfidence = 0.5f, maxFaces = 5).use { detector ->
+        detector.init(context)
         val result = detector.detect(bitmap)
 
         assertFalse("已知人脸图片应至少检测到一张人脸", result.isEmpty())
@@ -85,7 +97,8 @@ class FaceDetectorInstrumentedTest {
     val uprightBitmap = loadPortrait()
 
     try {
-      FaceDetector.create(context).use { detector ->
+      FaceDetector.create().use { detector ->
+        detector.init(context)
         val uprightDetection = detector.detect(uprightBitmap).first()
         listOf(90, 180, 270).forEach { rotationDegrees ->
           val rawFrame = uprightBitmap.createRawFrame(rotationDegrees)
@@ -119,7 +132,8 @@ class FaceDetectorInstrumentedTest {
     val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
 
     try {
-      FaceDetector.create(context).use { detector ->
+      FaceDetector.create().use { detector ->
+        detector.init(context)
         assertTrue("纯黑图片不应检测到人脸", detector.detect(bitmap).isEmpty())
       }
     } finally {
@@ -133,7 +147,8 @@ class FaceDetectorInstrumentedTest {
     val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
 
     try {
-      FaceDetector.create(context).use { detector ->
+      FaceDetector.create().use { detector ->
+        detector.init(context)
         val error = runCatching { detector.detect(bitmap, 45) }.exceptionOrNull()
         assertTrue(error is IllegalArgumentException)
       }

@@ -11,9 +11,17 @@ implementation("io.github.zj565061763.android:face:$version")
 默认检测器使用 LiteRT，完全在设备本地运行。`faceBox` 使用相对于原始输入位图的像素坐标。
 
 ```kotlin
-val detector = FaceDetector.create(context)
+val detector = FaceDetector.create()
 
-// detect() 是阻塞操作，请在工作线程中调用；第一次调用还会加载并初始化模型。
+// init() 会加载模型并创建 LiteRT，是阻塞操作。初始化异常会从这里直接抛出。
+try {
+  detector.init(context)
+} catch (error: Exception) {
+  detector.close()
+  throw error // 或在这里处理初始化失败并结束当前流程
+}
+
+// detect() 也是阻塞操作，请在工作线程中调用。
 val faces = detector.detect(bitmap)
 faces.forEach { face ->
   val box = face.faceBox
@@ -27,10 +35,10 @@ detector.close()
 
 ```kotlin
 val detector = FaceDetector.create(
-  context = context,
   minConfidence = 0.5f,
   maxFaces = 5,
 )
+detector.init(context)
 ```
 
 CameraX 的分析帧像素通常尚未按显示方向旋转。可以直接传入

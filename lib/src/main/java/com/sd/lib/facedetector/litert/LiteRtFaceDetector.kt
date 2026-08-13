@@ -23,7 +23,6 @@ private const val SUPPRESSION_THRESHOLD = 0.3f
  * 使用 LiteRT 运行内置的短距离 BlazeFace 模型，整个检测过程不会访问网络。
  */
 internal class LiteRtFaceDetector(
-  context: Context,
   private val minConfidence: Float,
   private val maxFaces: Int,
 ) : FaceDetector {
@@ -31,7 +30,6 @@ internal class LiteRtFaceDetector(
     validateLiteRtFaceDetectorParameters(minConfidence, maxFaces)
   }
 
-  private val assets = context.applicationContext.assets
   private val inputBitmap = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
   private val inputCanvas = Canvas(inputBitmap)
   private val inputPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -41,10 +39,15 @@ internal class LiteRtFaceDetector(
   @Volatile
   private var closed = false
 
+  override fun init(context: Context) = synchronized(this) {
+    check(!closed) { "FaceDetector 已关闭" }
+    if (runtime == null) {
+      runtime = LiteRtRuntime.create(context.applicationContext.assets)
+    }
+  }
+
   /**
    * 同步执行人脸检测。
-   *
-   * 首次调用会加载模型并创建 LiteRT 解释器，耗时通常高于后续调用。
    *
    * 支持从多个线程安全调用。由于一个 LiteRT 解释器同一时间只能执行一次推理，
    * 多个调用会按顺序执行。
@@ -53,9 +56,8 @@ internal class LiteRtFaceDetector(
 
   override fun detect(image: Bitmap, rotationDegrees: Int): List<FaceDetection> = synchronized(this) {
     check(!closed) { "FaceDetector 已关闭" }
+    val runtime = checkNotNull(runtime) { "FaceDetector 尚未初始化，请先调用 init(context)" }
     require(!image.isRecycled) { "输入图片不能是已回收的 Bitmap" }
-
-    val runtime = runtime ?: LiteRtRuntime.create(assets).also { runtime = it }
 
     val rotation = ImageRotation(image.width, image.height, rotationDegrees)
     val transform = writeInput(image, rotation)
