@@ -23,6 +23,16 @@ faces.forEach { face ->
 detector.close()
 ```
 
+可在创建时调整最低置信度和最大返回数量：
+
+```kotlin
+val detector = FaceDetector.create(
+  context = context,
+  minConfidence = 0.5f,
+  maxFaces = 5,
+)
+```
+
 CameraX 的分析帧像素通常尚未按显示方向旋转。可以直接传入
 `ImageProxy.imageInfo.rotationDegrees`；检测器会在模型预处理时应用旋转，但返回框仍属于
 原始 Bitmap 坐标系，便于继续映射到预览：

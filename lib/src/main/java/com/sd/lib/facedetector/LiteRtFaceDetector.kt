@@ -20,15 +20,16 @@ private const val RGB_CHANNELS = 3
 private const val NUM_BOXES = 896
 private const val NUM_COORDS = 16
 private const val FLOAT_BYTES = 4
+private const val SUPPRESSION_THRESHOLD = 0.3f
 
 /**
  * 默认的 [FaceDetector] 实现。
  *
  * 使用 LiteRT 运行内置的短距离 BlazeFace 模型，整个检测过程不会访问网络。
  */
-class LiteRtFaceDetector @JvmOverloads constructor(
+internal class LiteRtFaceDetector(
   context: Context,
-  private val detectorOptions: FaceDetectorOptions = FaceDetectorOptions(),
+  private val detectorOptions: FaceDetectorOptions,
 ) : FaceDetector {
   private val inputBitmap: Bitmap
   private val inputCanvas: Canvas
@@ -84,7 +85,7 @@ class LiteRtFaceDetector @JvmOverloads constructor(
       rawBoxes = runtime.rawBoxes,
       rawScores = runtime.rawScores,
       minConfidence = detectorOptions.minConfidence,
-      suppressionThreshold = detectorOptions.suppressionThreshold,
+      suppressionThreshold = SUPPRESSION_THRESHOLD,
       maxFaces = detectorOptions.maxFaces,
     ).mapNotNull { detection -> detection.toFaceDetection(transform, rotation) }
   }

@@ -10,7 +10,6 @@ import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sd.lib.facedetector.FaceDetector
-import com.sd.lib.facedetector.FaceDetectorOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,7 +28,7 @@ class FaceDetectorInstrumentedTest {
     assertEquals(256, bitmap.height)
 
     try {
-      FaceDetector.create(context, FaceDetectorOptions()).use { detector ->
+      FaceDetector.create(context, minConfidence = 0.5f, maxFaces = 5).use { detector ->
         val result = detector.detect(bitmap)
 
         assertFalse("已知人脸图片应至少检测到一张人脸", result.isEmpty())
@@ -51,7 +50,7 @@ class FaceDetectorInstrumentedTest {
     val uprightBitmap = loadPortrait()
 
     try {
-      FaceDetector.create(context, FaceDetectorOptions()).use { detector ->
+      FaceDetector.create(context).use { detector ->
         val uprightDetection = detector.detect(uprightBitmap).first()
         listOf(90, 180, 270).forEach { rotationDegrees ->
           val rawFrame = uprightBitmap.createRawFrame(rotationDegrees)
@@ -85,7 +84,7 @@ class FaceDetectorInstrumentedTest {
     val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
 
     try {
-      FaceDetector.create(context, FaceDetectorOptions()).use { detector ->
+      FaceDetector.create(context).use { detector ->
         assertTrue("纯黑图片不应检测到人脸", detector.detect(bitmap).isEmpty())
       }
     } finally {

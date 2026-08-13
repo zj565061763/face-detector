@@ -28,13 +28,24 @@ interface FaceDetector : Closeable {
   fun detect(image: Bitmap, rotationDegrees: Int): List<FaceDetection>
 
   companion object {
-    /** 创建默认的 LiteRT 本地实现，检测过程不会访问网络。 */
+    /**
+     * 创建默认的 LiteRT 本地实现，检测过程不会访问网络。
+     *
+     * [minConfidence] 必须位于 `[0, 1]`，[maxFaces] 必须大于 0。
+     */
     @JvmStatic
     @JvmOverloads
     fun create(
       context: Context,
-      options: FaceDetectorOptions = FaceDetectorOptions(),
-    ): FaceDetector = LiteRtFaceDetector(context, options)
+      minConfidence: Float = 0.5f,
+      maxFaces: Int = 1,
+    ): FaceDetector = LiteRtFaceDetector(
+      context = context,
+      detectorOptions = FaceDetectorOptions(
+        minConfidence = minConfidence,
+        maxFaces = maxFaces,
+      ),
+    )
   }
 }
 
@@ -49,18 +60,14 @@ data class FaceDetection(
   val confidence: Float,
 )
 
-/** 默认 LiteRT 人脸检测器的配置项。 */
-data class FaceDetectorOptions @JvmOverloads constructor(
-  val minConfidence: Float = 0.5f,
-  val suppressionThreshold: Float = 0.3f,
-  val maxFaces: Int = 1,
+/** 默认 LiteRT 人脸检测器的内部配置。 */
+internal data class FaceDetectorOptions(
+  val minConfidence: Float,
+  val maxFaces: Int,
 ) {
   init {
     require(minConfidence in 0.0f..1.0f) {
       "minConfidence 必须位于 [0, 1]，当前值为 $minConfidence"
-    }
-    require(suppressionThreshold in 0.0f..1.0f) {
-      "suppressionThreshold 必须位于 [0, 1]，当前值为 $suppressionThreshold"
     }
     require(maxFaces > 0) { "maxFaces 必须大于 0，当前值为 $maxFaces" }
   }
