@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Build
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
@@ -148,7 +149,7 @@ class LiteRtFaceDetector @JvmOverloads constructor(
     val bottom = (this.bottom * INPUT_SIZE - transform.paddingY) / transform.scale
     return rotation.mapUprightDetectionToRaw(
       FaceDetection(
-        faceBox = FaceBox(left, top, right, bottom),
+        faceBox = RectF(left, top, right, bottom),
         confidence = confidence,
       ),
     )

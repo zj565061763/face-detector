@@ -1,6 +1,7 @@
 package com.sd.lib.facedetector
 
 import android.graphics.Matrix
+import android.graphics.RectF
 
 /** 原始图片坐标与按直角顺时针旋转后的正立坐标之间的变换。 */
 internal class ImageRotation(
@@ -50,39 +51,36 @@ internal class ImageRotation(
   fun mapUprightDetectionToRaw(detection: FaceDetection): FaceDetection? {
     val upright = detection.faceBox
     val raw = when (degrees) {
-      0 -> upright
-      90 -> FaceBox(
-        left = upright.top,
-        top = rawHeight - upright.right,
-        right = upright.bottom,
-        bottom = rawHeight - upright.left,
+      0 -> RectF(upright)
+      90 -> RectF(
+        upright.top,
+        rawHeight - upright.right,
+        upright.bottom,
+        rawHeight - upright.left,
       )
-      180 -> FaceBox(
-        left = rawWidth - upright.right,
-        top = rawHeight - upright.bottom,
-        right = rawWidth - upright.left,
-        bottom = rawHeight - upright.top,
+      180 -> RectF(
+        rawWidth - upright.right,
+        rawHeight - upright.bottom,
+        rawWidth - upright.left,
+        rawHeight - upright.top,
       )
-      270 -> FaceBox(
-        left = rawWidth - upright.bottom,
-        top = upright.left,
-        right = rawWidth - upright.top,
-        bottom = upright.right,
+      270 -> RectF(
+        rawWidth - upright.bottom,
+        upright.left,
+        rawWidth - upright.top,
+        upright.right,
       )
       else -> error("已在构造时校验旋转角度")
-    }.clippedTo(rawWidth, rawHeight)
+    }
+    raw.left = raw.left.coerceIn(0.0f, rawWidth.toFloat())
+    raw.top = raw.top.coerceIn(0.0f, rawHeight.toFloat())
+    raw.right = raw.right.coerceIn(0.0f, rawWidth.toFloat())
+    raw.bottom = raw.bottom.coerceIn(0.0f, rawHeight.toFloat())
 
-    return if (raw.width > 0.0f && raw.height > 0.0f) {
+    return if (raw.width() > 0.0f && raw.height() > 0.0f) {
       detection.copy(faceBox = raw)
     } else {
       null
     }
   }
 }
-
-private fun FaceBox.clippedTo(width: Int, height: Int): FaceBox = FaceBox(
-  left = left.coerceIn(0.0f, width.toFloat()),
-  top = top.coerceIn(0.0f, height.toFloat()),
-  right = right.coerceIn(0.0f, width.toFloat()),
-  bottom = bottom.coerceIn(0.0f, height.toFloat()),
-)

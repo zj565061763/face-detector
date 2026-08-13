@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class FaceDetectorInstrumentedTest {
   @Test
-  fun detect_knownPortraitReturnsExpectedFaceBox() {
+  fun detect_knownPortraitReturnsExpectedRect() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val bitmap = loadPortrait()
 

@@ -2,6 +2,7 @@ package com.sd.lib.facedetector
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.RectF
 import java.io.Closeable
 
 /**
@@ -37,29 +38,16 @@ interface FaceDetector : Closeable {
   }
 }
 
-/** 检测到的人脸及模型对该结果的置信度。 */
+/**
+ * 检测到的人脸及模型对该结果的置信度。
+ *
+ * [faceBox] 使用原始输入位图的像素坐标，并已裁剪到位图范围内；`right` 和 `bottom`
+ * 遵循 [RectF] 的边界约定。[faceBox] 属于当前结果，修改它不会影响检测器内部状态。
+ */
 data class FaceDetection(
-  val faceBox: FaceBox,
+  val faceBox: RectF,
   val confidence: Float,
 )
-
-/**
- * 相对于原始输入位图的轴对齐人脸框，单位为像素。
- *
- * 遵循 Android 矩形约定，[right] 和 [bottom] 表示不包含的右边界和下边界。
- */
-data class FaceBox(
-  val left: Float,
-  val top: Float,
-  val right: Float,
-  val bottom: Float,
-) {
-  val width: Float
-    get() = right - left
-
-  val height: Float
-    get() = bottom - top
-}
 
 /** 默认 LiteRT 人脸检测器的配置项。 */
 data class FaceDetectorOptions @JvmOverloads constructor(
