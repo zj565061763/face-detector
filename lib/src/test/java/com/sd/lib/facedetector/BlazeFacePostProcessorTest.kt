@@ -26,7 +26,7 @@ class BlazeFacePostProcessorTest {
     scores[0] = logit(0.8f)
     scores[1] = logit(0.6f)
 
-    val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 0.3f, 10)
+    val result = process(boxes, scores, minConfidence = 0.5f, suppressionThreshold = 0.3f)
 
     assertThat(result).hasSize(1)
     assertThat(result[0].confidence).isWithin(0.00001f).of(0.8f)
@@ -35,7 +35,7 @@ class BlazeFacePostProcessorTest {
   }
 
   @Test
-  fun process_filtersLowConfidenceAndHonorsMaxFaces() {
+  fun process_filtersLowConfidenceAndReturnsResultsByConfidence() {
     val boxes = FloatArray(896 * 16)
     val scores = lowScores()
     setBox(boxes, 0, 0.0f, 0.0f, 16.0f, 16.0f)
@@ -43,10 +43,11 @@ class BlazeFacePostProcessorTest {
     scores[0] = logit(0.9f)
     scores[510] = logit(0.8f)
 
-    val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 0.3f, 1)
+    val result = process(boxes, scores, minConfidence = 0.5f, suppressionThreshold = 0.3f)
 
-    assertThat(result).hasSize(1)
+    assertThat(result).hasSize(2)
     assertThat(result[0].confidence).isGreaterThan(0.89f)
+    assertThat(result[1].confidence).isWithin(0.00001f).of(0.8f)
   }
 
   @Test
@@ -58,7 +59,7 @@ class BlazeFacePostProcessorTest {
     scores[0] = logit(0.8f)
     scores[1] = logit(0.6f)
 
-    val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 1.0f, 10)
+    val result = process(boxes, scores, minConfidence = 0.5f, suppressionThreshold = 1.0f)
 
     assertThat(result).hasSize(2)
   }
@@ -74,7 +75,7 @@ class BlazeFacePostProcessorTest {
       scores[0] = nonFiniteScore
       scores[1] = logit(0.8f)
 
-      val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 0.3f, 10)
+      val result = process(boxes, scores, minConfidence = 0.5f, suppressionThreshold = 0.3f)
 
       assertThat(result).hasSize(1)
       assertThat(result[0].confidence).isWithin(0.00001f).of(0.8f)
@@ -90,10 +91,29 @@ class BlazeFacePostProcessorTest {
     scores[0] = logit(0.9f)
     scores[1] = logit(0.8f)
 
-    val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 0.3f, 10)
+    val result = process(boxes, scores, minConfidence = 0.5f, suppressionThreshold = 0.3f)
 
     assertThat(result).hasSize(1)
     assertThat(result[0].confidence).isWithin(0.00001f).of(0.8f)
+  }
+
+  @Test
+  fun process_filtersOutOfBoundsBoxBeforeItSuppressesValidBox() {
+    val boxes = FloatArray(896 * 16)
+    val scores = lowScores()
+    // 0 号框为 [-1.0, -0.1]，完全位于图片左侧；1 号框为 [-0.5, 0.1]，跨越图片边界。
+    // 两者 IoU 大于 0.3；如果图片外框参与 NMS，合并后的框仍在图片外，有效框会一并丢失。
+    setBox(boxes, 0, -74.4f, 28.0f, 115.2f, 64.0f)
+    setBox(boxes, 1, -29.6f, 28.0f, 76.8f, 64.0f)
+    scores[0] = logit(0.9f)
+    scores[1] = logit(0.8f)
+
+    val result = process(boxes, scores, minConfidence = 0.5f, suppressionThreshold = 0.3f)
+
+    assertThat(result).hasSize(1)
+    assertThat(result[0].confidence).isWithin(0.00001f).of(0.8f)
+    assertThat(result[0].left).isWithin(0.00001f).of(-0.5f)
+    assertThat(result[0].right).isWithin(0.00001f).of(0.1f)
   }
 
   private fun assertAnchor(index: Int, expectedX: Float, expectedY: Float) {
@@ -103,6 +123,25 @@ class BlazeFacePostProcessorTest {
   }
 
   private fun lowScores(): FloatArray = FloatArray(896) { -100.0f }
+
+  private fun overlapsImage(detection: NormalizedDetection): Boolean =
+    detection.right > 0.0f &&
+      detection.bottom > 0.0f &&
+      detection.left < 1.0f &&
+      detection.top < 1.0f
+
+  private fun process(
+    boxes: FloatArray,
+    scores: FloatArray,
+    minConfidence: Float,
+    suppressionThreshold: Float,
+  ): List<NormalizedDetection> = BlazeFacePostProcessor.process(
+    rawBoxes = boxes,
+    rawScores = scores,
+    minConfidence = minConfidence,
+    suppressionThreshold = suppressionThreshold,
+    candidateFilter = ::overlapsImage,
+  ).toList()
 
   private fun setBox(
     boxes: FloatArray,

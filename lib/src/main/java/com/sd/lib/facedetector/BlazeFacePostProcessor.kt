@@ -13,13 +13,17 @@ internal object BlazeFacePostProcessor {
 
   private val _anchors: List<Anchor> = generateAnchors()
 
+  /**
+   * 解码模型输出，仅让 [candidateFilter] 接受的候选框参与加权抑制，并按置信度从高到低
+   * 惰性产出结果。
+   */
   fun process(
     rawBoxes: FloatArray,
     rawScores: FloatArray,
     minConfidence: Float,
     suppressionThreshold: Float,
-    maxFaces: Int,
-  ): List<NormalizedDetection> {
+    candidateFilter: (NormalizedDetection) -> Boolean,
+  ): Sequence<NormalizedDetection> {
     require(rawBoxes.size == NUM_BOXES * NUM_COORDS) {
       "人脸框数据应包含 ${NUM_BOXES * NUM_COORDS} 个值，实际收到 ${rawBoxes.size} 个"
     }
@@ -52,19 +56,19 @@ internal object BlazeFacePostProcessor {
         continue
       }
 
-      decoded += NormalizedDetection(
+      val detection = NormalizedDetection(
         left = centerX - width / 2.0f,
         top = centerY - height / 2.0f,
         right = centerX + width / 2.0f,
         bottom = centerY + height / 2.0f,
         confidence = confidence,
       )
+      if (candidateFilter(detection)) decoded += detection
     }
 
     return weightedNonMaxSuppression(
       detections = decoded.sortedByDescending(NormalizedDetection::confidence),
       threshold = suppressionThreshold,
-      maxFaces = maxFaces,
     )
   }
 
@@ -82,11 +86,9 @@ internal object BlazeFacePostProcessor {
   private fun weightedNonMaxSuppression(
     detections: List<NormalizedDetection>,
     threshold: Float,
-    maxFaces: Int,
-  ): List<NormalizedDetection> {
+  ): Sequence<NormalizedDetection> = sequence {
     var remaining = detections
-    val results = ArrayList<NormalizedDetection>(min(maxFaces, detections.size))
-    while (remaining.isNotEmpty() && results.size < maxFaces) {
+    while (remaining.isNotEmpty()) {
       val reference = remaining.first()
       val overlapping = ArrayList<NormalizedDetection>()
       val retained = ArrayList<NormalizedDetection>()
@@ -111,7 +113,7 @@ internal object BlazeFacePostProcessor {
         right += candidate.right * candidate.confidence
         bottom += candidate.bottom * candidate.confidence
       }
-      results += NormalizedDetection(
+      val result = NormalizedDetection(
         left = left / totalScore,
         top = top / totalScore,
         right = right / totalScore,
@@ -120,8 +122,9 @@ internal object BlazeFacePostProcessor {
         confidence = reference.confidence,
       )
       remaining = retained
+      // 按置信度从高到低惰性产出，让调用方可以在过滤无效坐标后再限制返回数量。
+      yield(result)
     }
-    return results
   }
 
   private fun intersectionOverUnion(

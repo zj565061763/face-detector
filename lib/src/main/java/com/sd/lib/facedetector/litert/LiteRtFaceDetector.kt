@@ -71,9 +71,13 @@ internal class LiteRtFaceDetector(
       rawScores = output.rawScores,
       minConfidence = minConfidence,
       suppressionThreshold = SUPPRESSION_THRESHOLD,
-      maxFaces = maxFaces,
+      // 完全落在 Letterbox 有效图像区域外的框不得参与 NMS，否则可能抑制跨边界的有效框。
+      candidateFilter = transform::overlapsContent,
     ).mapNotNull { detection -> detection.toFaceDetection(transform, rotation) }
-      // 后处理器已经按置信度选出最多 maxFaces 个结果，此处只调整入选结果的展示顺序。
+      // 先过滤映射后无效的框，再从按置信度惰性产出的结果中选取最多 maxFaces 个。
+      .take(maxFaces)
+      .toList()
+      // 入选结果只调整展示顺序。
       .sortedWith(FACE_BOX_AREA_COMPARATOR)
   }
 
@@ -140,7 +144,18 @@ internal class LiteRtFaceDetector(
     val scale: Float,
     val paddingX: Float,
     val paddingY: Float,
-  )
+  ) {
+    fun overlapsContent(detection: NormalizedDetection): Boolean {
+      val contentLeft = paddingX / INPUT_SIZE
+      val contentTop = paddingY / INPUT_SIZE
+      val contentRight = 1.0f - contentLeft
+      val contentBottom = 1.0f - contentTop
+      return detection.right > contentLeft &&
+        detection.bottom > contentTop &&
+        detection.left < contentRight &&
+        detection.top < contentBottom
+    }
+  }
 }
 
 internal fun validateLiteRtFaceDetectorParameters(
