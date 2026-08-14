@@ -29,8 +29,10 @@ internal object BlazeFacePostProcessor {
 
     val decoded = ArrayList<NormalizedDetection>()
     for (index in 0 until NUM_BOXES) {
-      val confidence = sigmoid(rawScores[index])
-      if (!confidence.isFinite() || confidence < minConfidence) continue
+      val rawScore = rawScores[index]
+      if (!rawScore.isFinite()) continue
+      val confidence = sigmoid(rawScore)
+      if (confidence < minConfidence) continue
 
       val offset = index * NUM_COORDS
       val anchor = _anchors[index]

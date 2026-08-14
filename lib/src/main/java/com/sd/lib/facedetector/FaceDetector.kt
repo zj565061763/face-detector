@@ -22,8 +22,9 @@ interface FaceDetector : Closeable {
   fun init(context: Context)
 
   /**
-   * 返回在 [image] 中检测到的人脸，结果按 [FaceDetection.faceBox] 面积从大到小排列；
-   * 面积相同时按置信度从高到低排列。
+   * 返回在 [image] 中检测到的人脸。候选数量超过最大返回数量时，先按置信度从高到低
+   * 选择；入选结果再按 [FaceDetection.faceBox] 面积从大到小排列，面积相同时按置信度
+   * 从高到低排列。
    *
    * 返回的人脸框会被裁剪到 `0..image.width` 和 `0..image.height` 范围内。
    */
@@ -33,8 +34,8 @@ interface FaceDetector : Closeable {
    * 检测需要顺时针旋转 [rotationDegrees] 后才能正立显示的 [image]。
    *
    * [rotationDegrees] 必须为 0、90、180 或 270。返回的人脸框始终属于未旋转的原始
-   * [image] 坐标系，因此可以直接交给使用原始相机帧坐标的预览变换。结果同样按人脸框
-   * 面积从大到小排列，面积相同时按置信度从高到低排列。
+   * [image] 坐标系，因此可以直接交给使用原始相机帧坐标的预览变换。结果使用相同的
+   * 先按置信度选择、再按人脸框面积排列的规则。
    */
   fun detect(image: Bitmap, rotationDegrees: Int): List<FaceDetection>
 
@@ -42,7 +43,8 @@ interface FaceDetector : Closeable {
     /**
      * 创建默认的 LiteRT 本地实现，检测过程不会访问网络。
      *
-     * [minConfidence] 必须位于 `[0, 1]`，[maxFaces] 必须大于 0。
+     * [minConfidence] 必须位于 `[0, 1]`，[maxFaces] 必须大于 0。[maxFaces] 是按置信度
+     * 从高到低选择候选结果时的最大保留数量。
      */
     @JvmStatic
     @JvmOverloads

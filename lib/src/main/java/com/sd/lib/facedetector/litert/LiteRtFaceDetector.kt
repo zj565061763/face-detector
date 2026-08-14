@@ -73,6 +73,7 @@ internal class LiteRtFaceDetector(
       suppressionThreshold = SUPPRESSION_THRESHOLD,
       maxFaces = maxFaces,
     ).mapNotNull { detection -> detection.toFaceDetection(transform, rotation) }
+      // 后处理器已经按置信度选出最多 maxFaces 个结果，此处只调整入选结果的展示顺序。
       .sortedWith(FACE_BOX_AREA_COMPARATOR)
   }
 

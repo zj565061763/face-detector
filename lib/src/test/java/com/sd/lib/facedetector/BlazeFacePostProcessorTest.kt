@@ -64,18 +64,21 @@ class BlazeFacePostProcessorTest {
   }
 
   @Test
-  fun process_ignoresNonFiniteScoreWithoutSuppressingValidBox() {
+  fun process_ignoresNonFiniteScoresWithoutSuppressingValidBox() {
     val boxes = FloatArray(896 * 16)
-    val scores = lowScores()
     setBox(boxes, 0, 0.0f, 0.0f, 64.0f, 64.0f)
     setBox(boxes, 1, 0.0f, 0.0f, 64.0f, 64.0f)
-    scores[0] = Float.NaN
-    scores[1] = logit(0.8f)
 
-    val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 0.3f, 10)
+    listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY).forEach { nonFiniteScore ->
+      val scores = lowScores()
+      scores[0] = nonFiniteScore
+      scores[1] = logit(0.8f)
 
-    assertThat(result).hasSize(1)
-    assertThat(result[0].confidence).isWithin(0.00001f).of(0.8f)
+      val result = BlazeFacePostProcessor.process(boxes, scores, 0.5f, 0.3f, 10)
+
+      assertThat(result).hasSize(1)
+      assertThat(result[0].confidence).isWithin(0.00001f).of(0.8f)
+    }
   }
 
   @Test
