@@ -17,19 +17,19 @@ class ImageRotationTest {
 
   @Test
   fun constructor_rejectsNonRightAngleRotation() {
-    val error = runCatching { ImageRotation(_RAW_WIDTH, _RAW_HEIGHT, 45) }.exceptionOrNull()
+    val error = runCatching { ImageRotation(RAW_WIDTH, RAW_HEIGHT, 45) }.exceptionOrNull()
 
     assertThat(error).isInstanceOf(IllegalArgumentException::class.java)
   }
 
   private fun assertDimensions(degrees: Int, expectedWidth: Int, expectedHeight: Int) {
-    val rotation = ImageRotation(_RAW_WIDTH, _RAW_HEIGHT, degrees)
+    val rotation = ImageRotation(RAW_WIDTH, RAW_HEIGHT, degrees)
     assertThat(rotation.uprightWidth).isEqualTo(expectedWidth)
     assertThat(rotation.uprightHeight).isEqualTo(expectedHeight)
   }
 
   private companion object {
-    const val _RAW_WIDTH = 400
-    const val _RAW_HEIGHT = 200
+    const val RAW_WIDTH = 400
+    const val RAW_HEIGHT = 200
   }
 }

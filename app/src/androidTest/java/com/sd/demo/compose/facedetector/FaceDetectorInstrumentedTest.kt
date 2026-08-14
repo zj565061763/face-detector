@@ -82,10 +82,10 @@ class FaceDetectorInstrumentedTest {
         assertFalse("已知人脸图片应至少检测到一张人脸", result.isEmpty())
         assertSortedByFaceBoxArea(result)
         val box = result.first().faceBox
-        assertEquals(70.75f, box.left, _BOX_TOLERANCE)
-        assertEquals(28.75f, box.top, _BOX_TOLERANCE)
-        assertEquals(129.25f, box.right, _BOX_TOLERANCE)
-        assertEquals(87.25f, box.bottom, _BOX_TOLERANCE)
+        assertEquals(70.75f, box.left, BOX_TOLERANCE)
+        assertEquals(28.75f, box.top, BOX_TOLERANCE)
+        assertEquals(129.25f, box.right, BOX_TOLERANCE)
+        assertEquals(87.25f, box.bottom, BOX_TOLERANCE)
         assertTrue(result.first().confidence >= 0.5f)
       }
     } finally {
@@ -131,11 +131,11 @@ class FaceDetectorInstrumentedTest {
               uprightDetection.faceBox.bottom,
             ).also(rawFrame.uprightToRaw::mapRect)
 
-            assertEquals(expected.left, actual.faceBox.left, _ROTATION_BOX_TOLERANCE)
-            assertEquals(expected.top, actual.faceBox.top, _ROTATION_BOX_TOLERANCE)
-            assertEquals(expected.right, actual.faceBox.right, _ROTATION_BOX_TOLERANCE)
-            assertEquals(expected.bottom, actual.faceBox.bottom, _ROTATION_BOX_TOLERANCE)
-            assertEquals(uprightDetection.confidence, actual.confidence, _CONFIDENCE_TOLERANCE)
+            assertEquals(expected.left, actual.faceBox.left, ROTATION_BOX_TOLERANCE)
+            assertEquals(expected.top, actual.faceBox.top, ROTATION_BOX_TOLERANCE)
+            assertEquals(expected.right, actual.faceBox.right, ROTATION_BOX_TOLERANCE)
+            assertEquals(expected.bottom, actual.faceBox.bottom, ROTATION_BOX_TOLERANCE)
+            assertEquals(uprightDetection.confidence, actual.confidence, CONFIDENCE_TOLERANCE)
           } finally {
             rawFrame.bitmap.recycle()
           }
@@ -231,8 +231,8 @@ class FaceDetectorInstrumentedTest {
   )
 
   private companion object {
-    const val _BOX_TOLERANCE = 15.0f
-    const val _ROTATION_BOX_TOLERANCE = 1.0f
-    const val _CONFIDENCE_TOLERANCE = 0.001f
+    const val BOX_TOLERANCE = 15.0f
+    const val ROTATION_BOX_TOLERANCE = 1.0f
+    const val CONFIDENCE_TOLERANCE = 0.001f
   }
 }
