@@ -33,19 +33,19 @@ internal class LiteRtFaceDetector(
     validateLiteRtFaceDetectorParameters(minConfidence, maxFaces)
   }
 
-  private val inputBitmap = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
-  private val inputCanvas = Canvas(inputBitmap)
-  private val inputPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-  private val inputPixels = IntArray(INPUT_SIZE * INPUT_SIZE)
-  private var runtime: LiteRtRuntime? = null
+  private val _inputBitmap = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
+  private val _inputCanvas = Canvas(_inputBitmap)
+  private val _inputPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+  private val _inputPixels = IntArray(INPUT_SIZE * INPUT_SIZE)
+  private var _runtime: LiteRtRuntime? = null
 
   @Volatile
-  private var closed = false
+  private var _closed = false
 
   override fun init(context: Context) = synchronized(this) {
-    check(!closed) { "FaceDetector 已关闭" }
-    if (runtime == null) {
-      runtime = LiteRtRuntime.create(context.applicationContext.assets)
+    check(!_closed) { "FaceDetector 已关闭" }
+    if (_runtime == null) {
+      _runtime = LiteRtRuntime.create(context.applicationContext.assets)
     }
   }
 
@@ -58,13 +58,13 @@ internal class LiteRtFaceDetector(
   override fun detect(image: Bitmap): List<FaceDetection> = detect(image, rotationDegrees = 0)
 
   override fun detect(image: Bitmap, rotationDegrees: Int): List<FaceDetection> = synchronized(this) {
-    check(!closed) { "FaceDetector 已关闭" }
-    val runtime = checkNotNull(runtime) { "FaceDetector 尚未初始化，请先调用 init(context)" }
+    check(!_closed) { "FaceDetector 已关闭" }
+    val runtime = checkNotNull(_runtime) { "FaceDetector 尚未初始化，请先调用 init(context)" }
     require(!image.isRecycled) { "输入图片不能是已回收的 Bitmap" }
 
     val rotation = ImageRotation(image.width, image.height, rotationDegrees)
     val transform = writeInput(image, rotation)
-    val output = runtime.run(inputPixels)
+    val output = runtime.run(_inputPixels)
 
     BlazeFacePostProcessor.process(
       rawBoxes = output.rawBoxes,
@@ -77,14 +77,14 @@ internal class LiteRtFaceDetector(
   }
 
   override fun close() = synchronized(this) {
-    if (!closed) {
-      closed = true
-      val runtimeToClose = runtime
-      runtime = null
+    if (!_closed) {
+      _closed = true
+      val runtimeToClose = _runtime
+      _runtime = null
       try {
         runtimeToClose?.close()
       } finally {
-        inputBitmap.recycle()
+        _inputBitmap.recycle()
       }
     }
   }
@@ -106,13 +106,13 @@ internal class LiteRtFaceDetector(
       val paddingX = (INPUT_SIZE - scaledWidth) / 2.0f
       val paddingY = (INPUT_SIZE - scaledHeight) / 2.0f
 
-      inputBitmap.eraseColor(Color.BLACK)
-      inputCanvas.drawBitmap(
+      _inputBitmap.eraseColor(Color.BLACK)
+      _inputCanvas.drawBitmap(
         softwareImage,
         rotation.rawToUprightMatrix(scale, paddingX, paddingY),
-        inputPaint,
+        _inputPaint,
       )
-      inputBitmap.getPixels(inputPixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
+      _inputBitmap.getPixels(_inputPixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
       return LetterboxTransform(scale, paddingX, paddingY)
     } finally {
       if (softwareImage !== image) softwareImage.recycle()

@@ -6,12 +6,12 @@ import kotlin.math.min
 
 /** MediaPipe 短距离 BlazeFace 模型的后处理器。 */
 internal object BlazeFacePostProcessor {
-  private const val INPUT_SIZE = 128.0f
-  private const val NUM_BOXES = 896
-  private const val NUM_COORDS = 16
-  private const val SCORE_CLIPPING_THRESHOLD = 100.0f
+  private const val _INPUT_SIZE = 128.0f
+  private const val _NUM_BOXES = 896
+  private const val _NUM_COORDS = 16
+  private const val _SCORE_CLIPPING_THRESHOLD = 100.0f
 
-  private val anchors: List<Anchor> = generateAnchors()
+  private val _anchors: List<Anchor> = generateAnchors()
 
   fun process(
     rawBoxes: FloatArray,
@@ -20,25 +20,25 @@ internal object BlazeFacePostProcessor {
     suppressionThreshold: Float,
     maxFaces: Int,
   ): List<NormalizedDetection> {
-    require(rawBoxes.size == NUM_BOXES * NUM_COORDS) {
-      "人脸框数据应包含 ${NUM_BOXES * NUM_COORDS} 个值，实际收到 ${rawBoxes.size} 个"
+    require(rawBoxes.size == _NUM_BOXES * _NUM_COORDS) {
+      "人脸框数据应包含 ${_NUM_BOXES * _NUM_COORDS} 个值，实际收到 ${rawBoxes.size} 个"
     }
-    require(rawScores.size == NUM_BOXES) {
-      "置信度数据应包含 $NUM_BOXES 个值，实际收到 ${rawScores.size} 个"
+    require(rawScores.size == _NUM_BOXES) {
+      "置信度数据应包含 $_NUM_BOXES 个值，实际收到 ${rawScores.size} 个"
     }
 
     val decoded = ArrayList<NormalizedDetection>()
-    for (index in 0 until NUM_BOXES) {
+    for (index in 0 until _NUM_BOXES) {
       val confidence = sigmoid(rawScores[index])
       if (!confidence.isFinite() || confidence < minConfidence) continue
 
-      val offset = index * NUM_COORDS
-      val anchor = anchors[index]
+      val offset = index * _NUM_COORDS
+      val anchor = _anchors[index]
       // reverse_output_order=true 时，输出顺序为：中心点 X、中心点 Y、宽、高。
-      val centerX = rawBoxes[offset] / INPUT_SIZE + anchor.centerX
-      val centerY = rawBoxes[offset + 1] / INPUT_SIZE + anchor.centerY
-      val width = rawBoxes[offset + 2] / INPUT_SIZE
-      val height = rawBoxes[offset + 3] / INPUT_SIZE
+      val centerX = rawBoxes[offset] / _INPUT_SIZE + anchor.centerX
+      val centerY = rawBoxes[offset + 1] / _INPUT_SIZE + anchor.centerY
+      val width = rawBoxes[offset + 2] / _INPUT_SIZE
+      val height = rawBoxes[offset + 3] / _INPUT_SIZE
       if (
         !centerX.isFinite() ||
         !centerY.isFinite() ||
@@ -66,13 +66,13 @@ internal object BlazeFacePostProcessor {
     )
   }
 
-  internal fun anchorCount(): Int = anchors.size
+  internal fun anchorCount(): Int = _anchors.size
 
   internal fun anchorAt(index: Int): Pair<Float, Float> =
-    anchors[index].let { it.centerX to it.centerY }
+    _anchors[index].let { it.centerX to it.centerY }
 
   private fun sigmoid(value: Float): Float {
-    val clipped = value.coerceIn(-SCORE_CLIPPING_THRESHOLD, SCORE_CLIPPING_THRESHOLD)
+    val clipped = value.coerceIn(-_SCORE_CLIPPING_THRESHOLD, _SCORE_CLIPPING_THRESHOLD)
     return (1.0 / (1.0 + exp(-clipped.toDouble()))).toFloat()
   }
 
@@ -142,10 +142,10 @@ internal object BlazeFacePostProcessor {
    * 每个步长为 16 的网格包含 6 个锚点；所有锚点的固定宽高均为 1。
    */
   private fun generateAnchors(): List<Anchor> {
-    val result = ArrayList<Anchor>(NUM_BOXES)
+    val result = ArrayList<Anchor>(_NUM_BOXES)
     appendAnchorGrid(result, gridSize = 16, anchorsPerCell = 2)
     appendAnchorGrid(result, gridSize = 8, anchorsPerCell = 6)
-    check(result.size == NUM_BOXES)
+    check(result.size == _NUM_BOXES)
     return result
   }
 
