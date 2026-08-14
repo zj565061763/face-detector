@@ -50,6 +50,10 @@ internal class ImageRotation(
 
   fun mapUprightDetectionToRaw(detection: FaceDetection): FaceDetection? {
     val upright = detection.faceBox
+    // 反 Letterbox 映射可能因异常大的模型输出发生 Float 溢出。必须先拒绝非有限值，
+    // 否则 coerceIn 会把正负无穷裁剪成图片边界，形成看似有效的全图人脸框。
+    if (!hasFiniteFaceBoxBounds(upright.left, upright.top, upright.right, upright.bottom)) return null
+
     val raw = when (degrees) {
       0 -> RectF(upright)
       90 -> RectF(
@@ -84,3 +88,10 @@ internal class ImageRotation(
     }
   }
 }
+
+internal fun hasFiniteFaceBoxBounds(
+  left: Float,
+  top: Float,
+  right: Float,
+  bottom: Float,
+): Boolean = left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite()
