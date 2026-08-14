@@ -116,6 +116,22 @@ class BlazeFacePostProcessorTest {
     assertThat(result[0].right).isWithin(0.00001f).of(0.1f)
   }
 
+  @Test
+  fun process_preservesBoxAtMinimumClippedConfidence() {
+    val boxes = FloatArray(896 * 16)
+    val scores = FloatArray(896) { Float.NaN }
+    setBox(boxes, 0, 0.0f, 0.0f, 2.0f, 2.0f)
+    scores[0] = -100.0f
+
+    val result = process(boxes, scores, minConfidence = 0.0f, suppressionThreshold = 0.3f)
+
+    assertThat(result).hasSize(1)
+    assertThat(result[0].left).isWithin(0.000001f).of(0.0234375f)
+    assertThat(result[0].top).isWithin(0.000001f).of(0.0234375f)
+    assertThat(result[0].right).isWithin(0.000001f).of(0.0390625f)
+    assertThat(result[0].bottom).isWithin(0.000001f).of(0.0390625f)
+  }
+
   private fun assertAnchor(index: Int, expectedX: Float, expectedY: Float) {
     val anchor = BlazeFacePostProcessor.anchorAt(index)
     assertThat(anchor.first).isWithin(0.000001f).of(expectedX)

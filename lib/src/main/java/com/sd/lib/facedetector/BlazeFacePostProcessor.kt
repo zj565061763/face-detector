@@ -101,23 +101,25 @@ internal object BlazeFacePostProcessor {
         }
       }
 
-      var totalScore = 0.0f
-      var left = 0.0f
-      var top = 0.0f
-      var right = 0.0f
-      var bottom = 0.0f
+      // 使用 Double 避免 minConfidence=0 时极小置信度与坐标相乘发生 Float 次正规数下溢。
+      var totalScore = 0.0
+      var left = 0.0
+      var top = 0.0
+      var right = 0.0
+      var bottom = 0.0
       for (candidate in overlapping) {
-        totalScore += candidate.confidence
-        left += candidate.left * candidate.confidence
-        top += candidate.top * candidate.confidence
-        right += candidate.right * candidate.confidence
-        bottom += candidate.bottom * candidate.confidence
+        val score = candidate.confidence.toDouble()
+        totalScore += score
+        left += candidate.left * score
+        top += candidate.top * score
+        right += candidate.right * score
+        bottom += candidate.bottom * score
       }
       val result = NormalizedDetection(
-        left = left / totalScore,
-        top = top / totalScore,
-        right = right / totalScore,
-        bottom = bottom / totalScore,
+        left = (left / totalScore).toFloat(),
+        top = (top / totalScore).toFloat(),
+        right = (right / totalScore).toFloat(),
+        bottom = (bottom / totalScore).toFloat(),
         // 与 MediaPipe 保持一致，合并后保留最高分候选框的置信度。
         confidence = reference.confidence,
       )
