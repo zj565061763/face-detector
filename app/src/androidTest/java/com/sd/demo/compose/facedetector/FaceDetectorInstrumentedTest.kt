@@ -6,8 +6,10 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.Build
 import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sd.lib.facedetector.FaceDetection
 import com.sd.lib.facedetector.FaceDetector
@@ -87,6 +89,36 @@ class FaceDetectorInstrumentedTest {
         assertEquals(129.25f, box.right, BOX_TOLERANCE)
         assertEquals(87.25f, box.bottom, BOX_TOLERANCE)
         assertTrue(result.first().confidence >= 0.5f)
+      }
+    } finally {
+      bitmap.recycle()
+    }
+  }
+
+  @Test
+  @SdkSuppress(minSdkVersion = Build.VERSION_CODES.O)
+  fun detect_hardwareBitmapReturnsExpectedRect() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val imageBytes = loadPortraitBytes()
+    val options = BitmapFactory.Options().apply {
+      inPreferredConfig = Bitmap.Config.HARDWARE
+    }
+    val bitmap = requireNotNull(BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, options)) {
+      "无法解码硬件 Bitmap 人脸检测测试图片"
+    }
+
+    assertEquals(Bitmap.Config.HARDWARE, bitmap.config)
+    try {
+      FaceDetector.create().use { detector ->
+        detector.init(context)
+        val result = detector.detect(bitmap)
+
+        assertFalse("硬件 Bitmap 中应检测到人脸", result.isEmpty())
+        val box = result.first().faceBox
+        assertEquals(70.75f, box.left, BOX_TOLERANCE)
+        assertEquals(28.75f, box.top, BOX_TOLERANCE)
+        assertEquals(129.25f, box.right, BOX_TOLERANCE)
+        assertEquals(87.25f, box.bottom, BOX_TOLERANCE)
       }
     } finally {
       bitmap.recycle()
@@ -178,14 +210,18 @@ class FaceDetectorInstrumentedTest {
   }
 
   private fun loadPortrait(): Bitmap {
+    val imageBytes = loadPortraitBytes()
+    return requireNotNull(BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)) {
+      "无法解码人脸检测测试图片"
+    }
+  }
+
+  private fun loadPortraitBytes(): ByteArray {
     val encodedImage = InstrumentationRegistry.getInstrumentation().context.assets
       .open("mediapipe_portrait_256.jpg.b64")
       .bufferedReader()
       .use { it.readText() }
-    val imageBytes = Base64.decode(encodedImage, Base64.DEFAULT)
-    return requireNotNull(BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)) {
-      "无法解码人脸检测测试图片"
-    }
+    return Base64.decode(encodedImage, Base64.DEFAULT)
   }
 
   private fun assertSortedByFaceBoxArea(detections: List<FaceDetection>) {
