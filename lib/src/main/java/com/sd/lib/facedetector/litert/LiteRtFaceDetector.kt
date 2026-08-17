@@ -39,7 +39,6 @@ internal class LiteRtFaceDetector(
   private val _inputPixels = IntArray(INPUT_SIZE * INPUT_SIZE)
   private var _runtime: LiteRtRuntime? = null
 
-  @Volatile
   private var _closed = false
 
   override fun init(context: Context) = synchronized(this) {
