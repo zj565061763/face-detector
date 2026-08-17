@@ -45,7 +45,7 @@ internal class LiteRtFaceDetector(
   override fun init(context: Context) = synchronized(this) {
     check(!_closed) { "FaceDetector 已关闭" }
     if (_runtime == null) {
-      _runtime = LiteRtRuntime.create(context.applicationContext.assets)
+      _runtime = LiteRtRuntime.create(context)
     }
   }
 

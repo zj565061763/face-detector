@@ -1,5 +1,7 @@
 package com.sd.demo.compose.facedetector
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -41,6 +43,18 @@ class FaceDetectorInstrumentedTest {
       assertSame("重复 init() 应复用 LiteRT", firstRuntime, runtimeField.get(detector))
     } finally {
       detector.close()
+    }
+  }
+
+  @Test
+  fun init_usesProvidedContextWhenApplicationContextIsNull() {
+    val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+    val context = object : ContextWrapper(baseContext) {
+      override fun getApplicationContext(): Context? = null
+    }
+
+    FaceDetector.create().use { detector ->
+      detector.init(context)
     }
   }
 

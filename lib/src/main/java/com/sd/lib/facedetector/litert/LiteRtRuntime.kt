@@ -1,5 +1,6 @@
 package com.sd.lib.facedetector.litert
 
+import android.content.Context
 import android.content.res.AssetManager
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
@@ -57,12 +58,13 @@ internal class LiteRtRuntime private constructor(
   companion object {
     const val INPUT_SIZE = 128
 
-    fun create(assets: AssetManager): LiteRtRuntime {
+    /** 创建运行时；[context] 仅用于在方法内同步读取模型，不会被持有。 */
+    fun create(context: Context): LiteRtRuntime {
       val interpreterOptions = Interpreter.Options().apply {
         setNumThreads(1)
         setUseXNNPACK(true)
       }
-      val interpreter = Interpreter(loadModel(assets), interpreterOptions)
+      val interpreter = Interpreter(loadModel(context.assets), interpreterOptions)
       try {
         validateInput(interpreter)
         val boxesOutputIndex = findOutput(interpreter, intArrayOf(1, NUM_BOXES, NUM_COORDS))
