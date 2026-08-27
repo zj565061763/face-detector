@@ -56,7 +56,7 @@ class FaceDetectorInstrumentedTest {
       override fun getApplicationContext(): Context? = null
     }
 
-    FaceDetector.create().use { detector ->
+    withFaceDetector { detector ->
       detector.init(context)
     }
   }
@@ -117,7 +117,7 @@ class FaceDetectorInstrumentedTest {
     assertEquals(256, bitmap.height)
 
     try {
-      FaceDetector.create(minConfidence = 0.5f, maxFaces = 5).use { detector ->
+      withFaceDetector(FaceDetector.create(minConfidence = 0.5f, maxFaces = 5)) { detector ->
         detector.init(context)
         val result = detector.detect(bitmap)
 
@@ -142,7 +142,7 @@ class FaceDetectorInstrumentedTest {
     val nv21 = bitmap.toNv21()
 
     try {
-      FaceDetector.create(minConfidence = 0.5f, maxFaces = 5).use { detector ->
+      withFaceDetector(FaceDetector.create(minConfidence = 0.5f, maxFaces = 5)) { detector ->
         detector.init(context)
         val expected = detector.detect(bitmap)
         val actual = detector.detect(nv21, bitmap.width, bitmap.height, rotationDegrees = 0)
@@ -170,7 +170,7 @@ class FaceDetectorInstrumentedTest {
 
     assertEquals(Bitmap.Config.HARDWARE, bitmap.config)
     try {
-      FaceDetector.create().use { detector ->
+      withFaceDetector { detector ->
         detector.init(context)
         val result = detector.detect(bitmap)
 
@@ -192,7 +192,7 @@ class FaceDetectorInstrumentedTest {
     val bitmap = loadPortrait()
 
     try {
-      FaceDetector.create(minConfidence = 0.0f, maxFaces = 5).use { detector ->
+      withFaceDetector(FaceDetector.create(minConfidence = 0.0f, maxFaces = 5)) { detector ->
         detector.init(context)
         val result = detector.detect(bitmap)
 
@@ -211,7 +211,7 @@ class FaceDetectorInstrumentedTest {
     val executor = Executors.newFixedThreadPool(CONCURRENT_DETECT_CALLS)
 
     try {
-      FaceDetector.create().use { detector ->
+      withFaceDetector { detector ->
         detector.init(context)
         val expected = detector.detect(bitmap)
         val ready = CountDownLatch(CONCURRENT_DETECT_CALLS)
@@ -256,7 +256,7 @@ class FaceDetectorInstrumentedTest {
     val uprightBitmap = loadPortrait()
 
     try {
-      FaceDetector.create().use { detector ->
+      withFaceDetector { detector ->
         detector.init(context)
         val uprightDetection = detector.detect(uprightBitmap).first()
         listOf(90, 180, 270).forEach { rotationDegrees ->
@@ -291,7 +291,7 @@ class FaceDetectorInstrumentedTest {
     val uprightBitmap = loadEvenPortrait()
 
     try {
-      FaceDetector.create().use { detector ->
+      withFaceDetector { detector ->
         detector.init(context)
         val uprightDetection = detector.detect(
           uprightBitmap.toNv21(),
@@ -333,7 +333,7 @@ class FaceDetectorInstrumentedTest {
     val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
 
     try {
-      FaceDetector.create().use { detector ->
+      withFaceDetector { detector ->
         detector.init(context)
         assertTrue("纯黑图片不应检测到人脸", detector.detect(bitmap).isEmpty())
       }
@@ -348,7 +348,7 @@ class FaceDetectorInstrumentedTest {
     val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
 
     try {
-      FaceDetector.create().use { detector ->
+      withFaceDetector { detector ->
         detector.init(context)
         val error = runCatching { detector.detect(bitmap, 45) }.exceptionOrNull()
         assertTrue(error is IllegalArgumentException)
@@ -363,6 +363,15 @@ class FaceDetectorInstrumentedTest {
     return requireNotNull(BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)) {
       "Failed to decode face detection test image"
     }
+  }
+
+  private inline fun <T> withFaceDetector(
+    detector: FaceDetector = FaceDetector.create(),
+    block: (FaceDetector) -> T,
+  ): T = try {
+    block(detector)
+  } finally {
+    detector.close()
   }
 
   private fun loadEvenPortrait(): Bitmap {

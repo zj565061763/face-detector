@@ -11,8 +11,8 @@ internal object BlazeFacePostProcessor {
   private val _anchors: List<Anchor> = generateAnchors()
 
   /**
-   * 解码模型输出，仅让 [candidateFilter] 接受的候选框参与加权抑制，并按置信度从高到低
-   * 惰性产出结果。
+   * 解码模型输出，仅让 [candidateFilter] 接受的候选框参与加权抑制；
+   * 结果按置信度从高到低惰性产出。
    */
   fun process(
     rawBoxes: FloatArray,
