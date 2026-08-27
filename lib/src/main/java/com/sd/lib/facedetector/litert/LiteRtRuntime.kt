@@ -2,6 +2,9 @@ package com.sd.lib.facedetector.litert
 
 import android.content.Context
 import android.content.res.AssetManager
+import com.sd.lib.facedetector.BLAZE_FACE_INPUT_SIZE
+import com.sd.lib.facedetector.BLAZE_FACE_NUM_BOXES
+import com.sd.lib.facedetector.BLAZE_FACE_NUM_COORDS
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 import java.io.Closeable
@@ -10,8 +13,6 @@ import java.nio.ByteOrder
 
 private const val MODEL_ASSET_PATH = "com/sd/lib/facedetector/face_detection_short_range.tflite"
 private const val RGB_CHANNELS = 3
-private const val NUM_BOXES = 896
-private const val NUM_COORDS = 16
 private const val FLOAT_BYTES = 4
 
 /** 持有 BlazeFace 模型的 LiteRT 解释器、输入输出缓冲区及可复用输出数组。 */
@@ -30,8 +31,8 @@ internal class LiteRtRuntime private constructor(
    * 返回对象及其数组会被后续调用复用，调用方应在下一次调用前处理完结果。
    */
   fun run(inputPixels: IntArray): LiteRtOutput {
-    require(inputPixels.size == INPUT_SIZE * INPUT_SIZE) {
-      "Expected ${INPUT_SIZE * INPUT_SIZE} input pixels, but received ${inputPixels.size}"
+    require(inputPixels.size == BLAZE_FACE_INPUT_SIZE * BLAZE_FACE_INPUT_SIZE) {
+      "Expected ${BLAZE_FACE_INPUT_SIZE * BLAZE_FACE_INPUT_SIZE} input pixels, but received ${inputPixels.size}"
     }
 
     inputBuffer.rewind()
@@ -56,8 +57,6 @@ internal class LiteRtRuntime private constructor(
   override fun close() = interpreter.close()
 
   companion object {
-    const val INPUT_SIZE = 128
-
     /** 创建运行时；[context] 仅用于在方法内同步读取模型，不会被持有。 */
     fun create(context: Context): LiteRtRuntime {
       val interpreterOptions = Interpreter.Options().apply {
@@ -67,11 +66,11 @@ internal class LiteRtRuntime private constructor(
       val interpreter = Interpreter(loadModel(context.assets), interpreterOptions)
       try {
         validateInput(interpreter)
-        val boxesOutputIndex = findOutput(interpreter, intArrayOf(1, NUM_BOXES, NUM_COORDS))
-        val scoresOutputIndex = findOutput(interpreter, intArrayOf(1, NUM_BOXES, 1))
-        val inputBuffer = directBuffer(INPUT_SIZE * INPUT_SIZE * RGB_CHANNELS * FLOAT_BYTES)
-        val boxesBuffer = directBuffer(NUM_BOXES * NUM_COORDS * FLOAT_BYTES)
-        val scoresBuffer = directBuffer(NUM_BOXES * FLOAT_BYTES)
+        val boxesOutputIndex = findOutput(interpreter, intArrayOf(1, BLAZE_FACE_NUM_BOXES, BLAZE_FACE_NUM_COORDS))
+        val scoresOutputIndex = findOutput(interpreter, intArrayOf(1, BLAZE_FACE_NUM_BOXES, 1))
+        val inputBuffer = directBuffer(BLAZE_FACE_INPUT_SIZE * BLAZE_FACE_INPUT_SIZE * RGB_CHANNELS * FLOAT_BYTES)
+        val boxesBuffer = directBuffer(BLAZE_FACE_NUM_BOXES * BLAZE_FACE_NUM_COORDS * FLOAT_BYTES)
+        val scoresBuffer = directBuffer(BLAZE_FACE_NUM_BOXES * FLOAT_BYTES)
         return LiteRtRuntime(
           interpreter = interpreter,
           inputBuffer = inputBuffer,
@@ -82,8 +81,8 @@ internal class LiteRtRuntime private constructor(
             scoresOutputIndex to scoresBuffer,
           ),
           output = LiteRtOutput(
-            rawBoxes = FloatArray(NUM_BOXES * NUM_COORDS),
-            rawScores = FloatArray(NUM_BOXES),
+            rawBoxes = FloatArray(BLAZE_FACE_NUM_BOXES * BLAZE_FACE_NUM_COORDS),
+            rawScores = FloatArray(BLAZE_FACE_NUM_BOXES),
           ),
         )
       } catch (throwable: Throwable) {
@@ -97,7 +96,7 @@ internal class LiteRtRuntime private constructor(
       check(input.dataType() == DataType.FLOAT32) {
         "Unsupported BlazeFace input data type: ${input.dataType()}"
       }
-      check(input.shape().contentEquals(intArrayOf(1, INPUT_SIZE, INPUT_SIZE, RGB_CHANNELS))) {
+      check(input.shape().contentEquals(intArrayOf(1, BLAZE_FACE_INPUT_SIZE, BLAZE_FACE_INPUT_SIZE, RGB_CHANNELS))) {
         "Unsupported BlazeFace input shape: ${input.shape().contentToString()}"
       }
     }

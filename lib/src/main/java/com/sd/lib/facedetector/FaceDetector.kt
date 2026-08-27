@@ -11,6 +11,8 @@ import java.io.Closeable
  *
  * [init] 和 [detect] 都是阻塞操作，应当在工作线程中调用。检测前必须先调用 [init]；
  * 初始化失败时，[init] 会直接抛出底层异常，调用方可以明确处理或重试。
+ * 同一实例支持从多个线程安全调用；[init]、[detect] 和 [close] 会按顺序执行，因此 [close]
+ * 会等待正在执行的初始化或检测完成后再释放资源。
  * 实现类必须返回输入位图未旋转坐标系中的人脸框。
  */
 interface FaceDetector : Closeable {

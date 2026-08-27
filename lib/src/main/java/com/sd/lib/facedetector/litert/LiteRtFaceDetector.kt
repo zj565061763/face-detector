@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Build
+import com.sd.lib.facedetector.BLAZE_FACE_INPUT_SIZE
 import com.sd.lib.facedetector.BlazeFacePostProcessor
 import com.sd.lib.facedetector.FaceDetection
 import com.sd.lib.facedetector.FaceDetector
@@ -14,7 +15,7 @@ import com.sd.lib.facedetector.ImageRotation
 import com.sd.lib.facedetector.NormalizedDetection
 import kotlin.math.min
 
-private const val INPUT_SIZE = LiteRtRuntime.INPUT_SIZE
+private const val INPUT_SIZE = BLAZE_FACE_INPUT_SIZE
 private const val SUPPRESSION_THRESHOLD = 0.3f
 private val FACE_BOX_AREA_COMPARATOR = compareByDescending<FaceDetection> { detection ->
   detection.faceBox.width() * detection.faceBox.height()

@@ -1,5 +1,6 @@
 package com.sd.lib.facedetector.litert
 
+import com.sd.lib.facedetector.BLAZE_FACE_INPUT_SIZE
 import com.sd.lib.facedetector.ImageRotation
 
 /** 将紧密排列的 NV21 图像直接转换为模型需要的 RGB 输入像素。 */
@@ -11,8 +12,8 @@ internal fun writeNv21Input(
   outputPixels: IntArray,
 ): LetterboxTransform {
   validateNv21Input(nv21, rawWidth, rawHeight)
-  require(outputPixels.size == LiteRtRuntime.INPUT_SIZE * LiteRtRuntime.INPUT_SIZE) {
-    "Expected ${LiteRtRuntime.INPUT_SIZE * LiteRtRuntime.INPUT_SIZE} output pixels, but received ${outputPixels.size}"
+  require(outputPixels.size == BLAZE_FACE_INPUT_SIZE * BLAZE_FACE_INPUT_SIZE) {
+    "Expected ${BLAZE_FACE_INPUT_SIZE * BLAZE_FACE_INPUT_SIZE} output pixels, but received ${outputPixels.size}"
   }
 
   val transform = LetterboxTransform.create(rotation.uprightWidth, rotation.uprightHeight)
@@ -20,13 +21,13 @@ internal fun writeNv21Input(
   val contentRight = transform.paddingX + rotation.uprightWidth * transform.scale
   val contentBottom = transform.paddingY + rotation.uprightHeight * transform.scale
 
-  for (outputY in 0 until LiteRtRuntime.INPUT_SIZE) {
+  for (outputY in 0 until BLAZE_FACE_INPUT_SIZE) {
     val outputCenterY = outputY + 0.5f
     if (outputCenterY < transform.paddingY || outputCenterY >= contentBottom) continue
     val uprightY = ((outputCenterY - transform.paddingY) / transform.scale - 0.5f)
       .coerceIn(0.0f, rotation.uprightHeight - 1.0f)
 
-    for (outputX in 0 until LiteRtRuntime.INPUT_SIZE) {
+    for (outputX in 0 until BLAZE_FACE_INPUT_SIZE) {
       val outputCenterX = outputX + 0.5f
       if (outputCenterX < transform.paddingX || outputCenterX >= contentRight) continue
       val uprightX = ((outputCenterX - transform.paddingX) / transform.scale - 0.5f)
@@ -52,7 +53,7 @@ internal fun writeNv21Input(
         }
         else -> error("Rotation degrees were validated by ImageRotation")
       }
-      outputPixels[outputY * LiteRtRuntime.INPUT_SIZE + outputX] =
+      outputPixels[outputY * BLAZE_FACE_INPUT_SIZE + outputX] =
         sampleBilinear(nv21, rawWidth, rawHeight, rawX, rawY)
     }
   }

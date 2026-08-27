@@ -6,9 +6,6 @@ import kotlin.math.min
 
 /** MediaPipe 短距离 BlazeFace 模型的后处理器。 */
 internal object BlazeFacePostProcessor {
-  private const val INPUT_SIZE = 128.0f
-  private const val NUM_BOXES = 896
-  private const val NUM_COORDS = 16
   private const val SCORE_CLIPPING_THRESHOLD = 100.0f
 
   private val _anchors: List<Anchor> = generateAnchors()
@@ -24,27 +21,27 @@ internal object BlazeFacePostProcessor {
     suppressionThreshold: Float,
     candidateFilter: (NormalizedDetection) -> Boolean,
   ): Sequence<NormalizedDetection> {
-    require(rawBoxes.size == NUM_BOXES * NUM_COORDS) {
-      "Expected ${NUM_BOXES * NUM_COORDS} face box values, but received ${rawBoxes.size}"
+    require(rawBoxes.size == BLAZE_FACE_NUM_BOXES * BLAZE_FACE_NUM_COORDS) {
+      "Expected ${BLAZE_FACE_NUM_BOXES * BLAZE_FACE_NUM_COORDS} face box values, but received ${rawBoxes.size}"
     }
-    require(rawScores.size == NUM_BOXES) {
-      "Expected $NUM_BOXES confidence scores, but received ${rawScores.size}"
+    require(rawScores.size == BLAZE_FACE_NUM_BOXES) {
+      "Expected $BLAZE_FACE_NUM_BOXES confidence scores, but received ${rawScores.size}"
     }
 
     val decoded = ArrayList<NormalizedDetection>()
-    for (index in 0 until NUM_BOXES) {
+    for (index in 0 until BLAZE_FACE_NUM_BOXES) {
       val rawScore = rawScores[index]
       if (!rawScore.isFinite()) continue
       val confidence = sigmoid(rawScore)
       if (confidence < minConfidence) continue
 
-      val offset = index * NUM_COORDS
+      val offset = index * BLAZE_FACE_NUM_COORDS
       val anchor = _anchors[index]
       // reverse_output_order=true 时，输出顺序为：中心点 X、中心点 Y、宽、高。
-      val centerX = rawBoxes[offset] / INPUT_SIZE + anchor.centerX
-      val centerY = rawBoxes[offset + 1] / INPUT_SIZE + anchor.centerY
-      val width = rawBoxes[offset + 2] / INPUT_SIZE
-      val height = rawBoxes[offset + 3] / INPUT_SIZE
+      val centerX = rawBoxes[offset] / BLAZE_FACE_INPUT_SIZE + anchor.centerX
+      val centerY = rawBoxes[offset + 1] / BLAZE_FACE_INPUT_SIZE + anchor.centerY
+      val width = rawBoxes[offset + 2] / BLAZE_FACE_INPUT_SIZE
+      val height = rawBoxes[offset + 3] / BLAZE_FACE_INPUT_SIZE
       if (
         !centerX.isFinite() ||
         !centerY.isFinite() ||
@@ -149,10 +146,10 @@ internal object BlazeFacePostProcessor {
    * 每个步长为 16 的网格包含 6 个锚点；所有锚点的固定宽高均为 1。
    */
   private fun generateAnchors(): List<Anchor> {
-    val result = ArrayList<Anchor>(NUM_BOXES)
+    val result = ArrayList<Anchor>(BLAZE_FACE_NUM_BOXES)
     appendAnchorGrid(result, gridSize = 16, anchorsPerCell = 2)
     appendAnchorGrid(result, gridSize = 8, anchorsPerCell = 6)
-    check(result.size == NUM_BOXES)
+    check(result.size == BLAZE_FACE_NUM_BOXES)
     return result
   }
 

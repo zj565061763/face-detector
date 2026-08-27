@@ -1,6 +1,7 @@
 package com.sd.lib.facedetector.litert
 
 import com.google.common.truth.Truth.assertThat
+import com.sd.lib.facedetector.BLAZE_FACE_INPUT_SIZE
 import com.sd.lib.facedetector.ImageRotation
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,7 +67,7 @@ class Nv21InputWriterTest {
     assertGray(output.pixelAt(64, 0), 0)
   }
 
-  private fun IntArray.pixelAt(x: Int, y: Int): Int = this[y * LiteRtRuntime.INPUT_SIZE + x]
+  private fun IntArray.pixelAt(x: Int, y: Int): Int = this[y * BLAZE_FACE_INPUT_SIZE + x]
 
   private fun assertGray(color: Int, expected: Int) {
     assertThat((color shr 16) and 0xff).isWithin(1).of(expected)
@@ -75,6 +76,6 @@ class Nv21InputWriterTest {
   }
 
   private companion object {
-    const val MODEL_PIXEL_COUNT = LiteRtRuntime.INPUT_SIZE * LiteRtRuntime.INPUT_SIZE
+    const val MODEL_PIXEL_COUNT = BLAZE_FACE_INPUT_SIZE * BLAZE_FACE_INPUT_SIZE
   }
 }
