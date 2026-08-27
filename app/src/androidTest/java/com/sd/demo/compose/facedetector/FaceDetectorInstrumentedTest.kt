@@ -23,6 +23,9 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** LiteRT 人脸检测器的设备端集成测试。 */
 @RunWith(AndroidJUnit4::class)
@@ -76,6 +79,29 @@ class FaceDetectorInstrumentedTest {
     try {
       val error = runCatching { detector.detect(bitmap) }.exceptionOrNull()
       assertTrue(error is IllegalStateException)
+    } finally {
+      detector.close()
+      bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun close_rejectsInitAndDetectCalls() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+    val detector = FaceDetector.create()
+
+    try {
+      detector.init(context)
+      detector.close()
+
+      assertClosed(runCatching { detector.init(context) }.exceptionOrNull())
+      assertClosed(runCatching { detector.detect(bitmap) }.exceptionOrNull())
+      assertClosed(
+        runCatching {
+          detector.detect(ByteArray(6), width = 2, height = 2, rotationDegrees = 0)
+        }.exceptionOrNull(),
+      )
     } finally {
       detector.close()
       bitmap.recycle()
@@ -174,6 +200,52 @@ class FaceDetectorInstrumentedTest {
         assertSortedByFaceBoxArea(result)
       }
     } finally {
+      bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun detect_concurrentCallsCompleteWithConsistentResults() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val bitmap = loadPortrait()
+    val executor = Executors.newFixedThreadPool(CONCURRENT_DETECT_CALLS)
+
+    try {
+      FaceDetector.create().use { detector ->
+        detector.init(context)
+        val expected = detector.detect(bitmap)
+        val ready = CountDownLatch(CONCURRENT_DETECT_CALLS)
+        val start = CountDownLatch(1)
+        val futures = List(CONCURRENT_DETECT_CALLS) {
+          executor.submit<List<FaceDetection>> {
+            ready.countDown()
+            check(start.await(CONCURRENT_TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+              "Timed out waiting to start concurrent face detection"
+            }
+            detector.detect(bitmap)
+          }
+        }
+
+        assertTrue(
+          "所有并发检测任务都应在超时前就绪",
+          ready.await(CONCURRENT_TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+        )
+        start.countDown()
+        futures.forEach { future ->
+          val actual = future.get(CONCURRENT_TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+          assertEquals(expected.size, actual.size)
+          expected.zip(actual).forEach { (expectedDetection, actualDetection) ->
+            assertFaceDetectionEquals(
+              expectedDetection,
+              actualDetection,
+              CONCURRENT_RESULT_TOLERANCE,
+              CONCURRENT_RESULT_TOLERANCE,
+            )
+          }
+        }
+      }
+    } finally {
+      executor.shutdownNow()
       bitmap.recycle()
     }
   }
@@ -370,6 +442,11 @@ class FaceDetectorInstrumentedTest {
     }
   }
 
+  private fun assertClosed(error: Throwable?) {
+    assertTrue(error is IllegalStateException)
+    assertEquals("FaceDetector is closed", error?.message)
+  }
+
   private fun assertFaceDetectionEquals(
     expected: FaceDetection,
     actual: FaceDetection,
@@ -428,5 +505,8 @@ class FaceDetectorInstrumentedTest {
     const val NV21_BOX_TOLERANCE = 4.0f
     const val NV21_ROTATION_BOX_TOLERANCE = 2.0f
     const val NV21_CONFIDENCE_TOLERANCE = 0.05f
+    const val CONCURRENT_DETECT_CALLS = 4
+    const val CONCURRENT_TEST_TIMEOUT_SECONDS = 30L
+    const val CONCURRENT_RESULT_TOLERANCE = 0.0001f
   }
 }
