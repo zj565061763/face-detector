@@ -55,8 +55,6 @@ internal class LiteRtFaceDetector(
    * 支持从多个线程安全调用。由于一个 LiteRT 解释器同一时间只能执行一次推理，
    * 多个调用会按顺序执行。
    */
-  override fun detect(image: Bitmap): List<FaceDetection> = detect(image, rotationDegrees = 0)
-
   override fun detect(image: Bitmap, rotationDegrees: Int): List<FaceDetection> = synchronized(this) {
     check(!_closed) { "FaceDetector is closed" }
     val runtime = checkNotNull(_runtime) { "FaceDetector is not initialized; call init(context) first" }

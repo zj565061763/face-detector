@@ -77,7 +77,7 @@ class FaceDetectorInstrumentedTest {
     val detector = FaceDetector.create()
 
     try {
-      val error = runCatching { detector.detect(bitmap) }.exceptionOrNull()
+      val error = runCatching { detector.detect(bitmap, rotationDegrees = 0) }.exceptionOrNull()
       assertTrue(error is IllegalStateException)
     } finally {
       detector.close()
@@ -96,7 +96,7 @@ class FaceDetectorInstrumentedTest {
       detector.close()
 
       assertClosed(runCatching { detector.init(context) }.exceptionOrNull())
-      assertClosed(runCatching { detector.detect(bitmap) }.exceptionOrNull())
+      assertClosed(runCatching { detector.detect(bitmap, rotationDegrees = 0) }.exceptionOrNull())
       assertClosed(
         runCatching {
           detector.detect(ByteArray(6), width = 2, height = 2, rotationDegrees = 0)
@@ -119,7 +119,7 @@ class FaceDetectorInstrumentedTest {
     try {
       withFaceDetector(FaceDetector.create(minConfidence = 0.5f, maxFaces = 5)) { detector ->
         detector.init(context)
-        val result = detector.detect(bitmap)
+        val result = detector.detect(bitmap, rotationDegrees = 0)
 
         assertFalse("已知人脸图片应至少检测到一张人脸", result.isEmpty())
         assertSortedByFaceBoxArea(result)
@@ -144,7 +144,7 @@ class FaceDetectorInstrumentedTest {
     try {
       withFaceDetector(FaceDetector.create(minConfidence = 0.5f, maxFaces = 5)) { detector ->
         detector.init(context)
-        val expected = detector.detect(bitmap)
+        val expected = detector.detect(bitmap, rotationDegrees = 0)
         val actual = detector.detect(nv21, bitmap.width, bitmap.height, rotationDegrees = 0)
 
         assertFalse("NV21 人脸图片应至少检测到一张人脸", actual.isEmpty())
@@ -172,7 +172,7 @@ class FaceDetectorInstrumentedTest {
     try {
       withFaceDetector { detector ->
         detector.init(context)
-        val result = detector.detect(bitmap)
+        val result = detector.detect(bitmap, rotationDegrees = 0)
 
         assertFalse("硬件 Bitmap 中应检测到人脸", result.isEmpty())
         val box = result.first().faceBox
@@ -194,7 +194,7 @@ class FaceDetectorInstrumentedTest {
     try {
       withFaceDetector(FaceDetector.create(minConfidence = 0.0f, maxFaces = 5)) { detector ->
         detector.init(context)
-        val result = detector.detect(bitmap)
+        val result = detector.detect(bitmap, rotationDegrees = 0)
 
         assertTrue("排序测试需要至少两个人脸候选框", result.size >= 2)
         assertSortedByFaceBoxArea(result)
@@ -213,7 +213,7 @@ class FaceDetectorInstrumentedTest {
     try {
       withFaceDetector { detector ->
         detector.init(context)
-        val expected = detector.detect(bitmap)
+        val expected = detector.detect(bitmap, rotationDegrees = 0)
         val ready = CountDownLatch(CONCURRENT_DETECT_CALLS)
         val start = CountDownLatch(1)
         val futures = List(CONCURRENT_DETECT_CALLS) {
@@ -222,7 +222,7 @@ class FaceDetectorInstrumentedTest {
             check(start.await(CONCURRENT_TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
               "Timed out waiting to start concurrent face detection"
             }
-            detector.detect(bitmap)
+            detector.detect(bitmap, rotationDegrees = 0)
           }
         }
 
@@ -258,7 +258,7 @@ class FaceDetectorInstrumentedTest {
     try {
       withFaceDetector { detector ->
         detector.init(context)
-        val uprightDetection = detector.detect(uprightBitmap).first()
+        val uprightDetection = detector.detect(uprightBitmap, rotationDegrees = 0).first()
         listOf(90, 180, 270).forEach { rotationDegrees ->
           val rawFrame = uprightBitmap.createRawFrame(rotationDegrees)
           try {
@@ -335,7 +335,7 @@ class FaceDetectorInstrumentedTest {
     try {
       withFaceDetector { detector ->
         detector.init(context)
-        assertTrue("纯黑图片不应检测到人脸", detector.detect(bitmap).isEmpty())
+        assertTrue("纯黑图片不应检测到人脸", detector.detect(bitmap, rotationDegrees = 0).isEmpty())
       }
     } finally {
       bitmap.recycle()
