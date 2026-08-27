@@ -25,10 +25,10 @@ internal object BlazeFacePostProcessor {
     candidateFilter: (NormalizedDetection) -> Boolean,
   ): Sequence<NormalizedDetection> {
     require(rawBoxes.size == NUM_BOXES * NUM_COORDS) {
-      "人脸框数据应包含 ${NUM_BOXES * NUM_COORDS} 个值，实际收到 ${rawBoxes.size} 个"
+      "Expected ${NUM_BOXES * NUM_COORDS} face box values, but received ${rawBoxes.size}"
     }
     require(rawScores.size == NUM_BOXES) {
-      "置信度数据应包含 $NUM_BOXES 个值，实际收到 ${rawScores.size} 个"
+      "Expected $NUM_BOXES confidence scores, but received ${rawScores.size}"
     }
 
     val decoded = ArrayList<NormalizedDetection>()

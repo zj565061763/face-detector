@@ -10,9 +10,9 @@ internal class ImageRotation(
   val degrees: Int,
 ) {
   init {
-    require(rawWidth > 0 && rawHeight > 0) { "输入图片的宽高必须大于 0" }
+    require(rawWidth > 0 && rawHeight > 0) { "Input image width and height must be greater than 0" }
     require(degrees == 0 || degrees == 90 || degrees == 180 || degrees == 270) {
-      "rotationDegrees 必须为 0、90、180 或 270，当前值为 $degrees"
+      "rotationDegrees must be 0, 90, 180, or 270; received $degrees"
     }
   }
 
@@ -43,7 +43,7 @@ internal class ImageRotation(
         -scale, 0.0f, offsetY + width * scale,
         0.0f, 0.0f, 1.0f,
       )
-      else -> error("已在构造时校验旋转角度")
+      else -> error("Rotation degrees were validated by the constructor")
     }
     return Matrix().apply { setValues(values) }
   }
@@ -74,7 +74,7 @@ internal class ImageRotation(
         rawWidth - upright.top,
         upright.right,
       )
-      else -> error("已在构造时校验旋转角度")
+      else -> error("Rotation degrees were validated by the constructor")
     }
     raw.left = raw.left.coerceIn(0.0f, rawWidth.toFloat())
     raw.top = raw.top.coerceIn(0.0f, rawHeight.toFloat())

@@ -110,6 +110,27 @@ class FaceDetectorInstrumentedTest {
   }
 
   @Test
+  fun detect_nv21PortraitMatchesBitmapDetection() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val bitmap = loadEvenPortrait()
+    val nv21 = bitmap.toNv21()
+
+    try {
+      FaceDetector.create(minConfidence = 0.5f, maxFaces = 5).use { detector ->
+        detector.init(context)
+        val expected = detector.detect(bitmap)
+        val actual = detector.detect(nv21, bitmap.width, bitmap.height, rotationDegrees = 0)
+
+        assertFalse("NV21 人脸图片应至少检测到一张人脸", actual.isEmpty())
+        assertSortedByFaceBoxArea(actual)
+        assertFaceDetectionEquals(expected.first(), actual.first(), NV21_BOX_TOLERANCE, NV21_CONFIDENCE_TOLERANCE)
+      }
+    } finally {
+      bitmap.recycle()
+    }
+  }
+
+  @Test
   @SdkSuppress(minSdkVersion = Build.VERSION_CODES.O)
   fun detect_hardwareBitmapReturnsExpectedRect() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -118,7 +139,7 @@ class FaceDetectorInstrumentedTest {
       inPreferredConfig = Bitmap.Config.HARDWARE
     }
     val bitmap = requireNotNull(BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, options)) {
-      "无法解码硬件 Bitmap 人脸检测测试图片"
+      "Failed to decode hardware Bitmap face detection test image"
     }
 
     assertEquals(Bitmap.Config.HARDWARE, bitmap.config)
@@ -193,6 +214,48 @@ class FaceDetectorInstrumentedTest {
   }
 
   @Test
+  fun detect_rotatedNv21FramesReturnsBoxesInRawCoordinates() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val uprightBitmap = loadEvenPortrait()
+
+    try {
+      FaceDetector.create().use { detector ->
+        detector.init(context)
+        val uprightDetection = detector.detect(
+          uprightBitmap.toNv21(),
+          uprightBitmap.width,
+          uprightBitmap.height,
+          rotationDegrees = 0,
+        ).first()
+        listOf(90, 180, 270).forEach { rotationDegrees ->
+          val rawFrame = uprightBitmap.createRawFrame(rotationDegrees)
+          try {
+            val actual = detector.detect(
+              rawFrame.bitmap.toNv21(),
+              rawFrame.bitmap.width,
+              rawFrame.bitmap.height,
+              rotationDegrees,
+            ).first()
+            val expected = RectF(uprightDetection.faceBox).also(rawFrame.uprightToRaw::mapRect)
+
+            assertFaceDetectionEquals(
+              expected,
+              uprightDetection.confidence,
+              actual,
+              NV21_ROTATION_BOX_TOLERANCE,
+              NV21_CONFIDENCE_TOLERANCE,
+            )
+          } finally {
+            rawFrame.bitmap.recycle()
+          }
+        }
+      }
+    } finally {
+      uprightBitmap.recycle()
+    }
+  }
+
+  @Test
   fun detect_blankImageReturnsNoFaces() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
@@ -226,8 +289,63 @@ class FaceDetectorInstrumentedTest {
   private fun loadPortrait(): Bitmap {
     val imageBytes = loadPortraitBytes()
     return requireNotNull(BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)) {
-      "无法解码人脸检测测试图片"
+      "Failed to decode face detection test image"
     }
+  }
+
+  private fun loadEvenPortrait(): Bitmap {
+    val source = loadPortrait()
+    val width = (source.width + 1) and -2
+    val height = (source.height + 1) and -2
+    val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    try {
+      val canvas = Canvas(result)
+      canvas.drawColor(android.graphics.Color.BLACK)
+      canvas.drawBitmap(source, 0.0f, 0.0f, null)
+    } finally {
+      source.recycle()
+    }
+    return result
+  }
+
+  private fun Bitmap.toNv21(): ByteArray {
+    require(width % 2 == 0 && height % 2 == 0) { "NV21 test image width and height must be even" }
+    val pixels = IntArray(width * height)
+    getPixels(pixels, 0, width, 0, 0, width, height)
+    val nv21 = ByteArray(width * height * 3 / 2)
+    pixels.forEachIndexed { index, color ->
+      val red = (color shr 16) and 0xff
+      val green = (color shr 8) and 0xff
+      val blue = color and 0xff
+      nv21[index] = (((66 * red + 129 * green + 25 * blue + 128) shr 8) + 16)
+        .coerceIn(0, 255)
+        .toByte()
+    }
+
+    var uvIndex = width * height
+    for (y in 0 until height step 2) {
+      for (x in 0 until width step 2) {
+        var red = 0
+        var green = 0
+        var blue = 0
+        for (offsetY in 0..1) {
+          for (offsetX in 0..1) {
+            val color = pixels[(y + offsetY) * width + x + offsetX]
+            red += (color shr 16) and 0xff
+            green += (color shr 8) and 0xff
+            blue += color and 0xff
+          }
+        }
+        red /= 4
+        green /= 4
+        blue /= 4
+        val u = (((-38 * red - 74 * green + 112 * blue + 128) shr 8) + 128).coerceIn(0, 255)
+        val v = (((112 * red - 94 * green - 18 * blue + 128) shr 8) + 128).coerceIn(0, 255)
+        nv21[uvIndex++] = v.toByte()
+        nv21[uvIndex++] = u.toByte()
+      }
+    }
+    return nv21
   }
 
   private fun loadPortraitBytes(): ByteArray {
@@ -252,13 +370,36 @@ class FaceDetectorInstrumentedTest {
     }
   }
 
+  private fun assertFaceDetectionEquals(
+    expected: FaceDetection,
+    actual: FaceDetection,
+    boxTolerance: Float,
+    confidenceTolerance: Float,
+  ) {
+    assertFaceDetectionEquals(expected.faceBox, expected.confidence, actual, boxTolerance, confidenceTolerance)
+  }
+
+  private fun assertFaceDetectionEquals(
+    expectedBox: RectF,
+    expectedConfidence: Float,
+    actual: FaceDetection,
+    boxTolerance: Float,
+    confidenceTolerance: Float,
+  ) {
+    assertEquals(expectedBox.left, actual.faceBox.left, boxTolerance)
+    assertEquals(expectedBox.top, actual.faceBox.top, boxTolerance)
+    assertEquals(expectedBox.right, actual.faceBox.right, boxTolerance)
+    assertEquals(expectedBox.bottom, actual.faceBox.bottom, boxTolerance)
+    assertEquals(expectedConfidence, actual.confidence, confidenceTolerance)
+  }
+
   /** 创建像素尚未旋转、仅通过 rotationDegrees 描述显示方向的相机原始帧。 */
   private fun Bitmap.createRawFrame(rotationDegrees: Int): RawFrame {
     val rawWidth = if (rotationDegrees == 90 || rotationDegrees == 270) height else width
     val rawHeight = if (rotationDegrees == 90 || rotationDegrees == 270) width else height
     val rawToUpright = rawToUprightMatrix(rotationDegrees, rawWidth.toFloat(), rawHeight.toFloat())
     val uprightToRaw = Matrix()
-    check(rawToUpright.invert(uprightToRaw)) { "测试旋转矩阵不可逆" }
+    check(rawToUpright.invert(uprightToRaw)) { "Test rotation matrix is not invertible" }
     val rawBitmap = Bitmap.createBitmap(rawWidth, rawHeight, Bitmap.Config.ARGB_8888)
     Canvas(rawBitmap).drawBitmap(this, uprightToRaw, Paint(Paint.FILTER_BITMAP_FLAG))
     return RawFrame(rawBitmap, uprightToRaw)
@@ -270,7 +411,7 @@ class FaceDetectorInstrumentedTest {
       90 -> floatArrayOf(0f, -1f, height, 1f, 0f, 0f, 0f, 0f, 1f)
       180 -> floatArrayOf(-1f, 0f, width, 0f, -1f, height, 0f, 0f, 1f)
       270 -> floatArrayOf(0f, 1f, 0f, -1f, 0f, width, 0f, 0f, 1f)
-      else -> error("不支持的测试旋转角度：$rotationDegrees")
+      else -> error("Unsupported test rotation: $rotationDegrees")
     }
     return Matrix().apply { setValues(values) }
   }
@@ -284,5 +425,8 @@ class FaceDetectorInstrumentedTest {
     const val BOX_TOLERANCE = 15.0f
     const val ROTATION_BOX_TOLERANCE = 1.0f
     const val CONFIDENCE_TOLERANCE = 0.001f
+    const val NV21_BOX_TOLERANCE = 4.0f
+    const val NV21_ROTATION_BOX_TOLERANCE = 2.0f
+    const val NV21_CONFIDENCE_TOLERANCE = 0.05f
   }
 }

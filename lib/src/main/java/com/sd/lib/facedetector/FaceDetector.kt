@@ -39,6 +39,21 @@ interface FaceDetector : Closeable {
    */
   fun detect(image: Bitmap, rotationDegrees: Int): List<FaceDetection>
 
+  /**
+   * 检测需要顺时针旋转 [rotationDegrees] 后才能正立显示的 NV21 图像数据。
+   *
+   * [width] 和 [height] 是未旋转原始图像的尺寸，必须为正偶数；[nv21] 必须使用紧密排列的
+   * Y 平面和 VU 平面，长度至少为 `width * height * 3 / 2`。额外的尾部字节会被忽略。
+   * [rotationDegrees] 必须为 0、90、180 或 270。返回的人脸框始终属于未旋转的原始图像
+   * 坐标系，结果使用相同的先按置信度选择、再按人脸框面积排列的规则。
+   */
+  fun detect(
+    nv21: ByteArray,
+    width: Int,
+    height: Int,
+    rotationDegrees: Int,
+  ): List<FaceDetection>
+
   companion object {
     /**
      * 创建默认的 LiteRT 本地实现，检测过程不会访问网络。

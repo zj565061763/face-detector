@@ -25,13 +25,13 @@ internal class LiteRtRuntime private constructor(
 ) : Closeable {
 
   /**
-   * 将 ARGB 像素归一化后执行推理，并返回本次推理的原始输出。
+   * 将打包的 RGB 像素归一化后执行推理，并返回本次推理的原始输出。
    *
    * 返回对象及其数组会被后续调用复用，调用方应在下一次调用前处理完结果。
    */
   fun run(inputPixels: IntArray): LiteRtOutput {
     require(inputPixels.size == INPUT_SIZE * INPUT_SIZE) {
-      "输入像素应包含 ${INPUT_SIZE * INPUT_SIZE} 个值，实际收到 ${inputPixels.size} 个"
+      "Expected ${INPUT_SIZE * INPUT_SIZE} input pixels, but received ${inputPixels.size}"
     }
 
     inputBuffer.rewind()
@@ -95,10 +95,10 @@ internal class LiteRtRuntime private constructor(
     private fun validateInput(interpreter: Interpreter) {
       val input = interpreter.getInputTensor(0)
       check(input.dataType() == DataType.FLOAT32) {
-        "不支持的 BlazeFace 输入类型：${input.dataType()}"
+        "Unsupported BlazeFace input data type: ${input.dataType()}"
       }
       check(input.shape().contentEquals(intArrayOf(1, INPUT_SIZE, INPUT_SIZE, RGB_CHANNELS))) {
-        "不支持的 BlazeFace 输入形状：${input.shape().contentToString()}"
+        "Unsupported BlazeFace input shape: ${input.shape().contentToString()}"
       }
     }
 
@@ -109,7 +109,7 @@ internal class LiteRtRuntime private constructor(
           return index
         }
       }
-      error("内置 BlazeFace 模型缺少输出张量：${expectedShape.contentToString()}")
+      error("Bundled BlazeFace model is missing output tensor: ${expectedShape.contentToString()}")
     }
 
     private fun loadModel(assets: AssetManager): ByteBuffer {

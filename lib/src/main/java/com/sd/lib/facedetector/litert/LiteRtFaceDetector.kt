@@ -42,7 +42,7 @@ internal class LiteRtFaceDetector(
   private var _closed = false
 
   override fun init(context: Context) = synchronized(this) {
-    check(!_closed) { "FaceDetector 已关闭" }
+    check(!_closed) { "FaceDetector is closed" }
     if (_runtime == null) {
       _runtime = LiteRtRuntime.create(context)
     }
@@ -57,15 +57,37 @@ internal class LiteRtFaceDetector(
   override fun detect(image: Bitmap): List<FaceDetection> = detect(image, rotationDegrees = 0)
 
   override fun detect(image: Bitmap, rotationDegrees: Int): List<FaceDetection> = synchronized(this) {
-    check(!_closed) { "FaceDetector 已关闭" }
-    val runtime = checkNotNull(_runtime) { "FaceDetector 尚未初始化，请先调用 init(context)" }
-    require(!image.isRecycled) { "输入图片不能是已回收的 Bitmap" }
+    check(!_closed) { "FaceDetector is closed" }
+    val runtime = checkNotNull(_runtime) { "FaceDetector is not initialized; call init(context) first" }
+    require(!image.isRecycled) { "Input Bitmap must not be recycled" }
 
     val rotation = ImageRotation(image.width, image.height, rotationDegrees)
     val transform = writeInput(image, rotation)
+    runDetection(runtime, rotation, transform)
+  }
+
+  override fun detect(
+    nv21: ByteArray,
+    width: Int,
+    height: Int,
+    rotationDegrees: Int,
+  ): List<FaceDetection> = synchronized(this) {
+    check(!_closed) { "FaceDetector is closed" }
+    val runtime = checkNotNull(_runtime) { "FaceDetector is not initialized; call init(context) first" }
+
+    val rotation = ImageRotation(width, height, rotationDegrees)
+    val transform = writeNv21Input(nv21, width, height, rotation, _inputPixels)
+    runDetection(runtime, rotation, transform)
+  }
+
+  private fun runDetection(
+    runtime: LiteRtRuntime,
+    rotation: ImageRotation,
+    transform: LetterboxTransform,
+  ): List<FaceDetection> {
     val output = runtime.run(_inputPixels)
 
-    BlazeFacePostProcessor.process(
+    return BlazeFacePostProcessor.process(
       rawBoxes = output.rawBoxes,
       rawScores = output.rawScores,
       minConfidence = minConfidence,
@@ -98,26 +120,22 @@ internal class LiteRtFaceDetector(
     rotation: ImageRotation,
   ): LetterboxTransform {
     val softwareImage = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && image.config == Bitmap.Config.HARDWARE) {
-      requireNotNull(image.copy(Bitmap.Config.ARGB_8888, false)) { "无法复制硬件 Bitmap 以执行人脸检测" }
+      requireNotNull(image.copy(Bitmap.Config.ARGB_8888, false)) { "Failed to copy hardware Bitmap for face detection" }
     } else {
       image
     }
 
     try {
-      val scale = min(INPUT_SIZE.toFloat() / rotation.uprightWidth, INPUT_SIZE.toFloat() / rotation.uprightHeight)
-      val scaledWidth = rotation.uprightWidth * scale
-      val scaledHeight = rotation.uprightHeight * scale
-      val paddingX = (INPUT_SIZE - scaledWidth) / 2.0f
-      val paddingY = (INPUT_SIZE - scaledHeight) / 2.0f
+      val transform = LetterboxTransform.create(rotation.uprightWidth, rotation.uprightHeight)
 
       _inputBitmap.eraseColor(Color.BLACK)
       _inputCanvas.drawBitmap(
         softwareImage,
-        rotation.rawToUprightMatrix(scale, paddingX, paddingY),
+        rotation.rawToUprightMatrix(transform.scale, transform.paddingX, transform.paddingY),
         _inputPaint,
       )
       _inputBitmap.getPixels(_inputPixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
-      return LetterboxTransform(scale, paddingX, paddingY)
+      return transform
     } finally {
       if (softwareImage !== image) softwareImage.recycle()
     }
@@ -138,21 +156,32 @@ internal class LiteRtFaceDetector(
       ),
     )
   }
+}
 
-  private data class LetterboxTransform(
-    val scale: Float,
-    val paddingX: Float,
-    val paddingY: Float,
-  ) {
-    fun overlapsContent(detection: NormalizedDetection): Boolean {
-      val contentLeft = paddingX / INPUT_SIZE
-      val contentTop = paddingY / INPUT_SIZE
-      val contentRight = 1.0f - contentLeft
-      val contentBottom = 1.0f - contentTop
-      return detection.right > contentLeft &&
-        detection.bottom > contentTop &&
-        detection.left < contentRight &&
-        detection.top < contentBottom
+internal data class LetterboxTransform(
+  val scale: Float,
+  val paddingX: Float,
+  val paddingY: Float,
+) {
+  fun overlapsContent(detection: NormalizedDetection): Boolean {
+    val contentLeft = paddingX / INPUT_SIZE
+    val contentTop = paddingY / INPUT_SIZE
+    val contentRight = 1.0f - contentLeft
+    val contentBottom = 1.0f - contentTop
+    return detection.right > contentLeft &&
+      detection.bottom > contentTop &&
+      detection.left < contentRight &&
+      detection.top < contentBottom
+  }
+
+  companion object {
+    fun create(uprightWidth: Int, uprightHeight: Int): LetterboxTransform {
+      val scale = min(INPUT_SIZE.toFloat() / uprightWidth, INPUT_SIZE.toFloat() / uprightHeight)
+      return LetterboxTransform(
+        scale = scale,
+        paddingX = (INPUT_SIZE - uprightWidth * scale) / 2.0f,
+        paddingY = (INPUT_SIZE - uprightHeight * scale) / 2.0f,
+      )
     }
   }
 }
@@ -162,7 +191,7 @@ internal fun validateLiteRtFaceDetectorParameters(
   maxFaces: Int,
 ) {
   require(minConfidence in 0.0f..1.0f) {
-    "minConfidence 必须位于 [0, 1]，当前值为 $minConfidence"
+    "minConfidence must be in [0, 1]; received $minConfidence"
   }
-  require(maxFaces > 0) { "maxFaces 必须大于 0，当前值为 $maxFaces" }
+  require(maxFaces > 0) { "maxFaces must be greater than 0; received $maxFaces" }
 }
