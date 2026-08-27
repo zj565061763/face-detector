@@ -60,7 +60,7 @@ interface FaceDetector {
     @JvmStatic
     @JvmOverloads
     fun create(
-      minConfidence: Float = 0.5f,
+      minConfidence: Float = 0.7f,
       maxFaces: Int = 1,
     ): FaceDetector = LiteRtFaceDetector(
       minConfidence = minConfidence,
