@@ -3,19 +3,12 @@ package com.sd.lib.facedetector
 import android.graphics.Matrix
 import android.graphics.RectF
 
-/** 原始图片坐标与按直角顺时针旋转后的正立坐标之间的变换。 */
+/** 原始图像坐标与顺时针旋转后正立坐标的转换 */
 internal class ImageRotation(
   private val rawWidth: Int,
   private val rawHeight: Int,
   val degrees: Int,
 ) {
-  init {
-    require(rawWidth > 0 && rawHeight > 0) { "Input image width and height must be greater than 0" }
-    require(degrees == 0 || degrees == 90 || degrees == 180 || degrees == 270) {
-      "rotationDegrees must be 0, 90, 180, or 270; received $degrees"
-    }
-  }
-
   val uprightWidth: Int = if (degrees == 90 || degrees == 270) rawHeight else rawWidth
   val uprightHeight: Int = if (degrees == 90 || degrees == 270) rawWidth else rawHeight
 
@@ -50,8 +43,7 @@ internal class ImageRotation(
 
   fun mapUprightDetectionToRaw(detection: FaceDetection): FaceDetection? {
     val upright = detection.faceBox
-    // 反 Letterbox 映射可能因异常大的模型输出发生 Float 溢出。必须先拒绝非有限值，
-    // 否则 coerceIn 会把正负无穷裁剪成图片边界，形成看似有效的全图人脸框。
+    // 排除溢出产生的无穷大坐标，避免被 coerceIn 裁剪成全图框
     if (!hasFiniteFaceBoxBounds(upright.left, upright.top, upright.right, upright.bottom)) return null
 
     val raw = when (degrees) {
@@ -87,6 +79,13 @@ internal class ImageRotation(
       null
     }
   }
+
+  init {
+    require(rawWidth > 0 && rawHeight > 0) { "Input image width and height must be greater than 0" }
+    require(degrees == 0 || degrees == 90 || degrees == 180 || degrees == 270) {
+      "rotationDegrees must be 0, 90, 180, or 270; received $degrees"
+    }
+  }
 }
 
 internal fun hasFiniteFaceBoxBounds(
@@ -94,4 +93,6 @@ internal fun hasFiniteFaceBoxBounds(
   top: Float,
   right: Float,
   bottom: Float,
-): Boolean = left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite()
+): Boolean {
+  return left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite()
+}

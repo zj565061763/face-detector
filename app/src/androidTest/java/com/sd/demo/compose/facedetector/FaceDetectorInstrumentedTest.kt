@@ -27,7 +27,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** LiteRT 人脸检测器的设备端集成测试。 */
 @RunWith(AndroidJUnit4::class)
 class FaceDetectorInstrumentedTest {
   @Test
@@ -45,7 +44,7 @@ class FaceDetectorInstrumentedTest {
       detector.init(context)
       assertSame("重复 init() 应复用 LiteRT", firstRuntime, runtimeField.get(detector))
     } finally {
-      detector.close()
+      detector.release()
     }
   }
 
@@ -53,7 +52,9 @@ class FaceDetectorInstrumentedTest {
   fun init_usesProvidedContextWhenApplicationContextIsNull() {
     val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
     val context = object : ContextWrapper(baseContext) {
-      override fun getApplicationContext(): Context? = null
+      override fun getApplicationContext(): Context? {
+        return null
+      }
     }
 
     withFaceDetector { detector ->
@@ -62,11 +63,11 @@ class FaceDetectorInstrumentedTest {
   }
 
   @Test
-  fun close_beforeInit_doesNotInitializeRuntime() {
+  fun release_beforeInit_doesNotInitializeRuntime() {
     val detector = FaceDetector.create()
     val runtimeField = detector.javaClass.getDeclaredField("_runtime").apply { isAccessible = true }
 
-    detector.close()
+    detector.release()
 
     assertNull(runtimeField.get(detector))
   }
@@ -80,30 +81,30 @@ class FaceDetectorInstrumentedTest {
       val error = runCatching { detector.detect(bitmap, rotationDegrees = 0) }.exceptionOrNull()
       assertTrue(error is IllegalStateException)
     } finally {
-      detector.close()
+      detector.release()
       bitmap.recycle()
     }
   }
 
   @Test
-  fun close_rejectsInitAndDetectCalls() {
+  fun release_rejectsInitAndDetectCalls() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
     val detector = FaceDetector.create()
 
     try {
       detector.init(context)
-      detector.close()
+      detector.release()
 
-      assertClosed(runCatching { detector.init(context) }.exceptionOrNull())
-      assertClosed(runCatching { detector.detect(bitmap, rotationDegrees = 0) }.exceptionOrNull())
-      assertClosed(
+      assertReleased(runCatching { detector.init(context) }.exceptionOrNull())
+      assertReleased(runCatching { detector.detect(bitmap, rotationDegrees = 0) }.exceptionOrNull())
+      assertReleased(
         runCatching {
           detector.detect(ByteArray(6), width = 2, height = 2, rotationDegrees = 0)
         }.exceptionOrNull(),
       )
     } finally {
-      detector.close()
+      detector.release()
       bitmap.recycle()
     }
   }
@@ -368,10 +369,12 @@ class FaceDetectorInstrumentedTest {
   private inline fun <T> withFaceDetector(
     detector: FaceDetector = FaceDetector.create(),
     block: (FaceDetector) -> T,
-  ): T = try {
-    block(detector)
-  } finally {
-    detector.close()
+  ): T {
+    return try {
+      block(detector)
+    } finally {
+      detector.release()
+    }
   }
 
   private fun loadEvenPortrait(): Bitmap {
@@ -451,9 +454,9 @@ class FaceDetectorInstrumentedTest {
     }
   }
 
-  private fun assertClosed(error: Throwable?) {
+  private fun assertReleased(error: Throwable?) {
     assertTrue(error is IllegalStateException)
-    assertEquals("FaceDetector is closed", error?.message)
+    assertEquals("FaceDetector is released", error?.message)
   }
 
   private fun assertFaceDetectionEquals(
@@ -479,7 +482,7 @@ class FaceDetectorInstrumentedTest {
     assertEquals(expectedConfidence, actual.confidence, confidenceTolerance)
   }
 
-  /** 创建像素尚未旋转、仅通过 rotationDegrees 描述显示方向的相机原始帧。 */
+  /** 将正立图片逆向旋转为待顺时针旋转 [rotationDegrees] 的模拟相机原始帧 */
   private fun Bitmap.createRawFrame(rotationDegrees: Int): RawFrame {
     val rawWidth = if (rotationDegrees == 90 || rotationDegrees == 270) height else width
     val rawHeight = if (rotationDegrees == 90 || rotationDegrees == 270) width else height

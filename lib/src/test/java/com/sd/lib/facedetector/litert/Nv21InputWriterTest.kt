@@ -7,6 +7,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
 
+private const val MODEL_PIXEL_COUNT = BLAZE_FACE_INPUT_SIZE * BLAZE_FACE_INPUT_SIZE
+
 @RunWith(JUnit4::class)
 class Nv21InputWriterTest {
   @Test
@@ -66,16 +68,14 @@ class Nv21InputWriterTest {
     assertGray(output.pixelAt(112, 47), 0)
     assertGray(output.pixelAt(64, 0), 0)
   }
+}
 
-  private fun IntArray.pixelAt(x: Int, y: Int): Int = this[y * BLAZE_FACE_INPUT_SIZE + x]
+private fun assertGray(color: Int, expected: Int) {
+  assertThat((color shr 16) and 0xff).isWithin(1).of(expected)
+  assertThat((color shr 8) and 0xff).isWithin(1).of(expected)
+  assertThat(color and 0xff).isWithin(1).of(expected)
+}
 
-  private fun assertGray(color: Int, expected: Int) {
-    assertThat((color shr 16) and 0xff).isWithin(1).of(expected)
-    assertThat((color shr 8) and 0xff).isWithin(1).of(expected)
-    assertThat(color and 0xff).isWithin(1).of(expected)
-  }
-
-  private companion object {
-    const val MODEL_PIXEL_COUNT = BLAZE_FACE_INPUT_SIZE * BLAZE_FACE_INPUT_SIZE
-  }
+private fun IntArray.pixelAt(x: Int, y: Int): Int {
+  return this[y * BLAZE_FACE_INPUT_SIZE + x]
 }

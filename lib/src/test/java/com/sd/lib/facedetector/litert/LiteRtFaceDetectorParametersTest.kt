@@ -1,6 +1,7 @@
 package com.sd.lib.facedetector.litert
 
 import com.google.common.truth.Truth.assertThat
+import com.sd.lib.facedetector.FaceDetector
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
@@ -8,16 +9,16 @@ import org.junit.runners.JUnit4
 @RunWith(JUnit4::class)
 class LiteRtFaceDetectorParametersTest {
   @Test
-  fun validate_acceptsConfidenceBoundariesAndPositiveMaxFaces() {
-    validateLiteRtFaceDetectorParameters(minConfidence = 0.0f, maxFaces = 1)
-    validateLiteRtFaceDetectorParameters(minConfidence = 1.0f, maxFaces = 5)
+  fun create_acceptsConfidenceBoundariesAndPositiveMaxFaces() {
+    FaceDetector.create(minConfidence = 0.0f, maxFaces = 1).release()
+    FaceDetector.create(minConfidence = 1.0f, maxFaces = 5).release()
   }
 
   @Test
-  fun validate_rejectsConfidenceOutsideRange() {
+  fun create_rejectsConfidenceOutsideRange() {
     listOf(-0.1f, 1.1f, Float.NaN).forEach { minConfidence ->
       val error = runCatching {
-        validateLiteRtFaceDetectorParameters(minConfidence = minConfidence, maxFaces = 1)
+        FaceDetector.create(minConfidence = minConfidence, maxFaces = 1)
       }.exceptionOrNull()
 
       assertThat(error).isInstanceOf(IllegalArgumentException::class.java)
@@ -25,10 +26,10 @@ class LiteRtFaceDetectorParametersTest {
   }
 
   @Test
-  fun validate_rejectsNonPositiveMaxFaces() {
+  fun create_rejectsNonPositiveMaxFaces() {
     listOf(0, -1).forEach { maxFaces ->
       val error = runCatching {
-        validateLiteRtFaceDetectorParameters(minConfidence = 0.5f, maxFaces = maxFaces)
+        FaceDetector.create(minConfidence = 0.5f, maxFaces = maxFaces)
       }.exceptionOrNull()
 
       assertThat(error).isInstanceOf(IllegalArgumentException::class.java)

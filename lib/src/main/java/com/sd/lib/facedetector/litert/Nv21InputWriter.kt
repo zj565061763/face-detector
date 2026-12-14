@@ -3,7 +3,9 @@ package com.sd.lib.facedetector.litert
 import com.sd.lib.facedetector.BLAZE_FACE_INPUT_SIZE
 import com.sd.lib.facedetector.ImageRotation
 
-/** 将紧密排列的 NV21 图像直接转换为模型需要的 RGB 输入像素。 */
+private const val BLACK_RGB = -0x1000000
+
+/** 将 NV21 图像按正立方向缩放并转换为模型输入的 RGB 像素 */
 internal fun writeNv21Input(
   nv21: ByteArray,
   rawWidth: Int,
@@ -60,6 +62,16 @@ internal fun writeNv21Input(
   return transform
 }
 
+internal fun validateNv21Input(nv21: ByteArray, width: Int, height: Int) {
+  require(width > 0 && height > 0) { "NV21 image width and height must be greater than 0" }
+  require(width % 2 == 0 && height % 2 == 0) { "NV21 image width and height must be even; received ${width}x$height" }
+  val pixelCount = width.toLong() * height
+  val minimumSize = pixelCount + pixelCount / 2
+  require(minimumSize <= Int.MAX_VALUE && nv21.size.toLong() >= minimumSize) {
+    "NV21 data is too short: ${width}x$height requires at least $minimumSize bytes, but received ${nv21.size} bytes"
+  }
+}
+
 private fun sampleBilinear(
   nv21: ByteArray,
   width: Int,
@@ -114,15 +126,3 @@ private fun interpolateChannel(
   val bottomValue = bottomLeftValue + (bottomRightValue - bottomLeftValue) * horizontalWeight
   return (topValue + (bottomValue - topValue) * verticalWeight + 0.5f).toInt().coerceIn(0, 255)
 }
-
-internal fun validateNv21Input(nv21: ByteArray, width: Int, height: Int) {
-  require(width > 0 && height > 0) { "NV21 image width and height must be greater than 0" }
-  require(width % 2 == 0 && height % 2 == 0) { "NV21 image width and height must be even; received ${width}x$height" }
-  val pixelCount = width.toLong() * height
-  val minimumSize = pixelCount + pixelCount / 2
-  require(minimumSize <= Int.MAX_VALUE && nv21.size.toLong() >= minimumSize) {
-    "NV21 data is too short: ${width}x$height requires at least $minimumSize bytes, but received ${nv21.size} bytes"
-  }
-}
-
-private const val BLACK_RGB = -0x1000000

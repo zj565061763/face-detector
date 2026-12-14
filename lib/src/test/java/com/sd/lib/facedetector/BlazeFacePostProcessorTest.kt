@@ -6,7 +6,6 @@ import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
 import kotlin.math.ln
 
-/** BlazeFace 后处理逻辑的 JVM 单元测试。 */
 @RunWith(JUnit4::class)
 class BlazeFacePostProcessorTest {
   @Test
@@ -101,8 +100,7 @@ class BlazeFacePostProcessorTest {
   fun process_filtersOutOfBoundsBoxBeforeItSuppressesValidBox() {
     val boxes = FloatArray(896 * 16)
     val scores = lowScores()
-    // 0 号框为 [-1.0, -0.1]，完全位于图片左侧；1 号框为 [-0.5, 0.1]，跨越图片边界。
-    // 两者 IoU 大于 0.3；如果图片外框参与 NMS，合并后的框仍在图片外，有效框会一并丢失。
+    // 0 号框完全在图外，与跨左边界的 1 号框 IoU > 0.3，参与 NMS 会把有效框一并带出图外
     setBox(boxes, 0, -74.4f, 28.0f, 115.2f, 64.0f)
     setBox(boxes, 1, -29.6f, 28.0f, 76.8f, 64.0f)
     scores[0] = logit(0.9f)
@@ -131,48 +129,55 @@ class BlazeFacePostProcessorTest {
     assertThat(result[0].right).isWithin(0.000001f).of(0.0390625f)
     assertThat(result[0].bottom).isWithin(0.000001f).of(0.0390625f)
   }
+}
 
-  private fun assertAnchor(index: Int, expectedX: Float, expectedY: Float) {
-    val anchor = BlazeFacePostProcessor.anchorAt(index)
-    assertThat(anchor.first).isWithin(0.000001f).of(expectedX)
-    assertThat(anchor.second).isWithin(0.000001f).of(expectedY)
-  }
-
-  private fun lowScores(): FloatArray = FloatArray(896) { -100.0f }
-
-  private fun overlapsImage(detection: NormalizedDetection): Boolean =
-    detection.right > 0.0f &&
-      detection.bottom > 0.0f &&
-      detection.left < 1.0f &&
-      detection.top < 1.0f
-
-  private fun process(
-    boxes: FloatArray,
-    scores: FloatArray,
-    minConfidence: Float,
-    suppressionThreshold: Float,
-  ): List<NormalizedDetection> = BlazeFacePostProcessor.process(
+private fun process(
+  boxes: FloatArray,
+  scores: FloatArray,
+  minConfidence: Float,
+  suppressionThreshold: Float,
+): List<NormalizedDetection> {
+  return BlazeFacePostProcessor.process(
     rawBoxes = boxes,
     rawScores = scores,
     minConfidence = minConfidence,
     suppressionThreshold = suppressionThreshold,
     candidateFilter = ::overlapsImage,
   ).toList()
+}
 
-  private fun setBox(
-    boxes: FloatArray,
-    index: Int,
-    centerX: Float,
-    centerY: Float,
-    width: Float,
-    height: Float,
-  ) {
-    val offset = index * 16
-    boxes[offset] = centerX
-    boxes[offset + 1] = centerY
-    boxes[offset + 2] = width
-    boxes[offset + 3] = height
-  }
+private fun assertAnchor(index: Int, expectedX: Float, expectedY: Float) {
+  val anchor = BlazeFacePostProcessor.anchorAt(index)
+  assertThat(anchor.first).isWithin(0.000001f).of(expectedX)
+  assertThat(anchor.second).isWithin(0.000001f).of(expectedY)
+}
 
-  private fun logit(probability: Float): Float = ln(probability / (1.0f - probability))
+private fun overlapsImage(detection: NormalizedDetection): Boolean {
+  return detection.right > 0.0f &&
+    detection.bottom > 0.0f &&
+    detection.left < 1.0f &&
+    detection.top < 1.0f
+}
+
+private fun setBox(
+  boxes: FloatArray,
+  index: Int,
+  centerX: Float,
+  centerY: Float,
+  width: Float,
+  height: Float,
+) {
+  val offset = index * 16
+  boxes[offset] = centerX
+  boxes[offset + 1] = centerY
+  boxes[offset + 2] = width
+  boxes[offset + 3] = height
+}
+
+private fun lowScores(): FloatArray {
+  return FloatArray(896) { -100.0f }
+}
+
+private fun logit(probability: Float): Float {
+  return ln(probability / (1.0f - probability))
 }

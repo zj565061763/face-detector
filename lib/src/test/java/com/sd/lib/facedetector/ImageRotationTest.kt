@@ -5,6 +5,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
 
+private const val MODEL_INPUT_SIZE = 128.0f
+private const val RAW_WIDTH = 400
+private const val RAW_HEIGHT = 200
+
 @RunWith(JUnit4::class)
 class ImageRotationTest {
   @Test
@@ -33,16 +37,10 @@ class ImageRotationTest {
     assertThat(mappedEnd).isEqualTo(Float.POSITIVE_INFINITY)
     assertThat(hasFiniteFaceBoxBounds(mappedStart, mappedStart, mappedEnd, mappedEnd)).isFalse()
   }
+}
 
-  private fun assertDimensions(degrees: Int, expectedWidth: Int, expectedHeight: Int) {
-    val rotation = ImageRotation(RAW_WIDTH, RAW_HEIGHT, degrees)
-    assertThat(rotation.uprightWidth).isEqualTo(expectedWidth)
-    assertThat(rotation.uprightHeight).isEqualTo(expectedHeight)
-  }
-
-  private companion object {
-    const val MODEL_INPUT_SIZE = 128.0f
-    const val RAW_WIDTH = 400
-    const val RAW_HEIGHT = 200
-  }
+private fun assertDimensions(degrees: Int, expectedWidth: Int, expectedHeight: Int) {
+  val rotation = ImageRotation(RAW_WIDTH, RAW_HEIGHT, degrees)
+  assertThat(rotation.uprightWidth).isEqualTo(expectedWidth)
+  assertThat(rotation.uprightHeight).isEqualTo(expectedHeight)
 }

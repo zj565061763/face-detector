@@ -15,7 +15,6 @@ private const val MODEL_ASSET_PATH = "com/sd/lib/facedetector/face_detection_sho
 private const val RGB_CHANNELS = 3
 private const val FLOAT_BYTES = 4
 
-/** 持有 BlazeFace 模型的 LiteRT 解释器、输入输出缓冲区及可复用输出数组。 */
 internal class LiteRtRuntime private constructor(
   private val interpreter: Interpreter,
   private val inputBuffer: ByteBuffer,
@@ -25,11 +24,7 @@ internal class LiteRtRuntime private constructor(
   private val output: LiteRtOutput,
 ) : Closeable {
 
-  /**
-   * 将打包的 RGB 像素归一化后执行推理，并返回本次推理的原始输出。
-   *
-   * 返回对象及其数组会被后续调用复用，调用方应在下一次调用前处理完结果。
-   */
+  /** 执行模型推理，返回的 [LiteRtOutput] 会在下次调用时复用 */
   fun run(inputPixels: IntArray): LiteRtOutput {
     require(inputPixels.size == BLAZE_FACE_INPUT_SIZE * BLAZE_FACE_INPUT_SIZE) {
       "Expected ${BLAZE_FACE_INPUT_SIZE * BLAZE_FACE_INPUT_SIZE} input pixels, but received ${inputPixels.size}"
@@ -54,10 +49,11 @@ internal class LiteRtRuntime private constructor(
     return output
   }
 
-  override fun close() = interpreter.close()
+  override fun close() {
+    interpreter.close()
+  }
 
   companion object {
-    /** 创建运行时；[context] 仅用于在方法内同步读取模型，不会被持有。 */
     fun create(context: Context): LiteRtRuntime {
       val interpreterOptions = Interpreter.Options().apply {
         setNumThreads(1)
@@ -90,42 +86,42 @@ internal class LiteRtRuntime private constructor(
         throw throwable
       }
     }
-
-    private fun validateInput(interpreter: Interpreter) {
-      val input = interpreter.getInputTensor(0)
-      check(input.dataType() == DataType.FLOAT32) {
-        "Unsupported BlazeFace input data type: ${input.dataType()}"
-      }
-      check(input.shape().contentEquals(intArrayOf(1, BLAZE_FACE_INPUT_SIZE, BLAZE_FACE_INPUT_SIZE, RGB_CHANNELS))) {
-        "Unsupported BlazeFace input shape: ${input.shape().contentToString()}"
-      }
-    }
-
-    private fun findOutput(interpreter: Interpreter, expectedShape: IntArray): Int {
-      for (index in 0 until interpreter.outputTensorCount) {
-        val tensor = interpreter.getOutputTensor(index)
-        if (tensor.dataType() == DataType.FLOAT32 && tensor.shape().contentEquals(expectedShape)) {
-          return index
-        }
-      }
-      error("Bundled BlazeFace model is missing output tensor: ${expectedShape.contentToString()}")
-    }
-
-    private fun loadModel(assets: AssetManager): ByteBuffer {
-      val bytes = assets.open(MODEL_ASSET_PATH, AssetManager.ACCESS_BUFFER).use { it.readBytes() }
-      return directBuffer(bytes.size).apply {
-        put(bytes)
-        rewind()
-      }
-    }
-
-    private fun directBuffer(size: Int): ByteBuffer =
-      ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
   }
 }
 
-/** [LiteRtRuntime] 的可复用原始输出，内容仅在下一次推理前保持不变。 */
 internal class LiteRtOutput(
   val rawBoxes: FloatArray,
   val rawScores: FloatArray,
 )
+
+private fun loadModel(assets: AssetManager): ByteBuffer {
+  val bytes = assets.open(MODEL_ASSET_PATH, AssetManager.ACCESS_BUFFER).use { it.readBytes() }
+  return directBuffer(bytes.size).apply {
+    put(bytes)
+    rewind()
+  }
+}
+
+private fun validateInput(interpreter: Interpreter) {
+  val input = interpreter.getInputTensor(0)
+  check(input.dataType() == DataType.FLOAT32) {
+    "Unsupported BlazeFace input data type: ${input.dataType()}"
+  }
+  check(input.shape().contentEquals(intArrayOf(1, BLAZE_FACE_INPUT_SIZE, BLAZE_FACE_INPUT_SIZE, RGB_CHANNELS))) {
+    "Unsupported BlazeFace input shape: ${input.shape().contentToString()}"
+  }
+}
+
+private fun findOutput(interpreter: Interpreter, expectedShape: IntArray): Int {
+  for (index in 0 until interpreter.outputTensorCount) {
+    val tensor = interpreter.getOutputTensor(index)
+    if (tensor.dataType() == DataType.FLOAT32 && tensor.shape().contentEquals(expectedShape)) {
+      return index
+    }
+  }
+  error("Bundled BlazeFace model is missing output tensor: ${expectedShape.contentToString()}")
+}
+
+private fun directBuffer(size: Int): ByteBuffer {
+  return ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
+}

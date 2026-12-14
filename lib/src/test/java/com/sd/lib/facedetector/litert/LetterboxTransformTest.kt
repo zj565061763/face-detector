@@ -27,13 +27,15 @@ class LetterboxTransformTest {
     assertThat(transform.overlapsContent(detection(left = 0.75f, right = 1.0f))).isFalse()
     assertThat(transform.overlapsContent(detection(left = 0.7f, right = 0.8f))).isTrue()
   }
+}
 
-  private fun detection(
-    left: Float = 0.4f,
-    top: Float = 0.4f,
-    right: Float = 0.6f,
-    bottom: Float = 0.6f,
-  ): NormalizedDetection = NormalizedDetection(
+private fun detection(
+  left: Float = 0.4f,
+  top: Float = 0.4f,
+  right: Float = 0.6f,
+  bottom: Float = 0.6f,
+): NormalizedDetection {
+  return NormalizedDetection(
     left = left,
     top = top,
     right = right,
