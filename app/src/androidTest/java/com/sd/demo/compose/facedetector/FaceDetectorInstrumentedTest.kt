@@ -2,6 +2,7 @@ package com.sd.demo.compose.facedetector
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -63,6 +64,29 @@ class FaceDetectorInstrumentedTest {
   }
 
   @Test
+  fun init_afterFailureCanRetryAndSucceed() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val failingContext = object : ContextWrapper(context) {
+      override fun getAssets(): AssetManager {
+        throw IllegalStateException("Simulated asset load failure")
+      }
+    }
+    val bitmap = loadPortrait()
+
+    try {
+      withFaceDetector { detector ->
+        val error = runCatching { detector.init(failingContext) }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+
+        detector.init(context)
+        assertFalse(detector.detect(bitmap, rotationDegrees = 0).isEmpty())
+      }
+    } finally {
+      bitmap.recycle()
+    }
+  }
+
+  @Test
   fun release_beforeInit_doesNotInitializeRuntime() {
     val detector = FaceDetector.create()
     val runtimeField = detector.javaClass.getDeclaredField("_runtime").apply { isAccessible = true }
@@ -78,11 +102,28 @@ class FaceDetectorInstrumentedTest {
     val detector = FaceDetector.create()
 
     try {
-      val error = runCatching { detector.detect(bitmap, rotationDegrees = 0) }.exceptionOrNull()
-      assertTrue(error is IllegalStateException)
+      val bitmapError = runCatching { detector.detect(bitmap, rotationDegrees = 0) }.exceptionOrNull()
+      val nv21Error = runCatching {
+        detector.detect(ByteArray(6), width = 2, height = 2, rotationDegrees = 0)
+      }.exceptionOrNull()
+
+      assertTrue(bitmapError is IllegalStateException)
+      assertTrue(nv21Error is IllegalStateException)
     } finally {
       detector.release()
       bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun detect_recycledBitmapThrows() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).apply { recycle() }
+
+    withFaceDetector { detector ->
+      detector.init(context)
+      val error = runCatching { detector.detect(bitmap, rotationDegrees = 0) }.exceptionOrNull()
+      assertTrue(error is IllegalArgumentException)
     }
   }
 
@@ -193,13 +234,19 @@ class FaceDetectorInstrumentedTest {
     val bitmap = loadPortrait()
 
     try {
-      withFaceDetector(FaceDetector.create(minConfidence = 0.0f, maxFaces = 5)) { detector ->
+      val topFive = withFaceDetector(FaceDetector.create(minConfidence = 0.0f, maxFaces = 5)) { detector ->
         detector.init(context)
-        val result = detector.detect(bitmap, rotationDegrees = 0)
-
-        assertTrue("排序测试需要至少两个人脸候选框", result.size >= 2)
-        assertSortedByFaceBoxArea(result)
+        detector.detect(bitmap, rotationDegrees = 0)
       }
+      val single = withFaceDetector(FaceDetector.create(minConfidence = 0.0f, maxFaces = 1)) { detector ->
+        detector.init(context)
+        detector.detect(bitmap, rotationDegrees = 0)
+      }
+
+      assertTrue("排序测试需要至少两个人脸候选框", topFive.size >= 2)
+      assertSortedByFaceBoxArea(topFive)
+      assertEquals(1, single.size)
+      assertEquals(topFive.maxOf { it.confidence }, single.first().confidence, CONFIDENCE_TOLERANCE)
     } finally {
       bitmap.recycle()
     }

@@ -13,13 +13,14 @@ import com.sd.lib.facedetector.FaceDetection
 import com.sd.lib.facedetector.FaceDetector
 import com.sd.lib.facedetector.ImageRotation
 import com.sd.lib.facedetector.NormalizedDetection
+import com.sd.lib.facedetector.RawDetection
 import kotlin.math.min
 
 private const val INPUT_SIZE = BLAZE_FACE_INPUT_SIZE
 private const val SUPPRESSION_THRESHOLD = 0.3f
-private val FACE_BOX_AREA_COMPARATOR = compareByDescending<FaceDetection> { detection ->
-  detection.faceBox.width() * detection.faceBox.height()
-}.thenByDescending(FaceDetection::confidence)
+private val RAW_DETECTION_AREA_COMPARATOR = compareByDescending<RawDetection> { detection ->
+  (detection.right - detection.left) * (detection.bottom - detection.top)
+}.thenByDescending(RawDetection::confidence)
 
 internal class LiteRtFaceDetector(
   private val minConfidence: Float,
@@ -90,8 +91,7 @@ internal class LiteRtFaceDetector(
     transform: LetterboxTransform,
   ): List<FaceDetection> {
     val output = runtime.run(_inputPixels)
-
-    return BlazeFacePostProcessor.process(
+    val candidates = BlazeFacePostProcessor.process(
       rawBoxes = output.rawBoxes,
       rawScores = output.rawScores,
       minConfidence = minConfidence,
@@ -99,10 +99,17 @@ internal class LiteRtFaceDetector(
       // 排除黑边区域内的候选框，避免在 NMS 中抑制跨边界的有效框
       candidateFilter = transform::overlapsContent,
     )
-      .mapNotNull { detection -> detection.toFaceDetection(transform, rotation) }
-      .take(maxFaces)
-      .toList()
-      .sortedWith(FACE_BOX_AREA_COMPARATOR)
+    return selectRawDetections(
+      candidates = candidates,
+      transform = transform,
+      rotation = rotation,
+      maxFaces = maxFaces,
+    ).map { detection ->
+      FaceDetection(
+        faceBox = RectF(detection.left, detection.top, detection.right, detection.bottom),
+        confidence = detection.confidence,
+      )
+    }
   }
 
   private fun writeInput(
@@ -176,19 +183,33 @@ private class BitmapInputBuffer {
   }
 }
 
-/** 去除 Letterbox 边距与缩放，映射回未旋转的原始图像坐标 */
-private fun NormalizedDetection.toFaceDetection(
+internal fun selectRawDetections(
+  candidates: Sequence<NormalizedDetection>,
   transform: LetterboxTransform,
   rotation: ImageRotation,
-): FaceDetection? {
+  maxFaces: Int,
+): List<RawDetection> {
+  return candidates
+    .mapNotNull { detection -> detection.toRawDetection(transform, rotation) }
+    .take(maxFaces)
+    .toList()
+    .sortedWith(RAW_DETECTION_AREA_COMPARATOR)
+}
+
+/** 去除 Letterbox 边距与缩放，映射回未旋转的原始图像坐标 */
+private fun NormalizedDetection.toRawDetection(
+  transform: LetterboxTransform,
+  rotation: ImageRotation,
+): RawDetection? {
   val left = (this.left * INPUT_SIZE - transform.paddingX) / transform.scale
   val top = (this.top * INPUT_SIZE - transform.paddingY) / transform.scale
   val right = (this.right * INPUT_SIZE - transform.paddingX) / transform.scale
   val bottom = (this.bottom * INPUT_SIZE - transform.paddingY) / transform.scale
-  return rotation.mapUprightDetectionToRaw(
-    FaceDetection(
-      faceBox = RectF(left, top, right, bottom),
-      confidence = confidence,
-    ),
+  return rotation.mapUprightToRaw(
+    left = left,
+    top = top,
+    right = right,
+    bottom = bottom,
+    confidence = confidence,
   )
 }

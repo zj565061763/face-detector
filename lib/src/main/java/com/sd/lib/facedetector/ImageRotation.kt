@@ -1,7 +1,6 @@
 package com.sd.lib.facedetector
 
 import android.graphics.Matrix
-import android.graphics.RectF
 
 /** 原始图像坐标与顺时针旋转后正立坐标的转换 */
 internal class ImageRotation(
@@ -41,43 +40,61 @@ internal class ImageRotation(
     return Matrix().apply { setValues(values) }
   }
 
-  fun mapUprightDetectionToRaw(detection: FaceDetection): FaceDetection? {
-    val upright = detection.faceBox
+  fun mapUprightToRaw(
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    confidence: Float,
+  ): RawDetection? {
     // 排除溢出产生的无穷大坐标，避免被 coerceIn 裁剪成全图框
-    if (!hasFiniteFaceBoxBounds(upright.left, upright.top, upright.right, upright.bottom)) return null
+    if (!left.isFinite() || !top.isFinite() || !right.isFinite() || !bottom.isFinite()) return null
 
-    val raw = when (degrees) {
-      0 -> RectF(upright)
-      90 -> RectF(
-        upright.top,
-        rawHeight - upright.right,
-        upright.bottom,
-        rawHeight - upright.left,
-      )
-      180 -> RectF(
-        rawWidth - upright.right,
-        rawHeight - upright.bottom,
-        rawWidth - upright.left,
-        rawHeight - upright.top,
-      )
-      270 -> RectF(
-        rawWidth - upright.bottom,
-        upright.left,
-        rawWidth - upright.top,
-        upright.right,
-      )
+    val rawLeft: Float
+    val rawTop: Float
+    val rawRight: Float
+    val rawBottom: Float
+    when (degrees) {
+      0 -> {
+        rawLeft = left
+        rawTop = top
+        rawRight = right
+        rawBottom = bottom
+      }
+      90 -> {
+        rawLeft = top
+        rawTop = rawHeight - right
+        rawRight = bottom
+        rawBottom = rawHeight - left
+      }
+      180 -> {
+        rawLeft = rawWidth - right
+        rawTop = rawHeight - bottom
+        rawRight = rawWidth - left
+        rawBottom = rawHeight - top
+      }
+      270 -> {
+        rawLeft = rawWidth - bottom
+        rawTop = left
+        rawRight = rawWidth - top
+        rawBottom = right
+      }
       else -> error("Rotation degrees were validated by the constructor")
     }
-    raw.left = raw.left.coerceIn(0.0f, rawWidth.toFloat())
-    raw.top = raw.top.coerceIn(0.0f, rawHeight.toFloat())
-    raw.right = raw.right.coerceIn(0.0f, rawWidth.toFloat())
-    raw.bottom = raw.bottom.coerceIn(0.0f, rawHeight.toFloat())
 
-    return if (raw.width() > 0.0f && raw.height() > 0.0f) {
-      detection.copy(faceBox = raw)
-    } else {
-      null
-    }
+    val clampedLeft = rawLeft.coerceIn(0.0f, rawWidth.toFloat())
+    val clampedTop = rawTop.coerceIn(0.0f, rawHeight.toFloat())
+    val clampedRight = rawRight.coerceIn(0.0f, rawWidth.toFloat())
+    val clampedBottom = rawBottom.coerceIn(0.0f, rawHeight.toFloat())
+    if (clampedRight <= clampedLeft || clampedBottom <= clampedTop) return null
+
+    return RawDetection(
+      left = clampedLeft,
+      top = clampedTop,
+      right = clampedRight,
+      bottom = clampedBottom,
+      confidence = confidence,
+    )
   }
 
   init {
@@ -88,11 +105,10 @@ internal class ImageRotation(
   }
 }
 
-internal fun hasFiniteFaceBoxBounds(
-  left: Float,
-  top: Float,
-  right: Float,
-  bottom: Float,
-): Boolean {
-  return left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite()
-}
+internal data class RawDetection(
+  val left: Float,
+  val top: Float,
+  val right: Float,
+  val bottom: Float,
+  val confidence: Float,
+)

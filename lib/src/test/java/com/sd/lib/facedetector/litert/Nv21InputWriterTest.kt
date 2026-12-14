@@ -51,6 +51,20 @@ class Nv21InputWriterTest {
   }
 
   @Test
+  fun write_convertsChromaWithNv21VuPlaneOrder() {
+    val nv21 = byteArrayOf(
+      128.toByte(), 128.toByte(),
+      128.toByte(), 128.toByte(),
+      200.toByte(), 80,
+    )
+    val output = IntArray(MODEL_PIXEL_COUNT)
+
+    writeNv21Input(nv21, 2, 2, ImageRotation(2, 2, 0), output)
+
+    assertRgb(output.pixelAt(64, 64), expectedRed = 245, expectedGreen = 91, expectedBlue = 34)
+  }
+
+  @Test
   fun write_rotatesClockwiseAndKeepsLetterboxBlack() {
     val nv21 = byteArrayOf(
       16, 32,
@@ -63,17 +77,35 @@ class Nv21InputWriterTest {
     val output = IntArray(MODEL_PIXEL_COUNT)
 
     writeNv21Input(nv21, 2, 4, ImageRotation(2, 4, 90), output)
-
     assertGray(output.pixelAt(15, 47), 112)
     assertGray(output.pixelAt(112, 47), 0)
+    assertGray(output.pixelAt(64, 0), 0)
+
+    writeNv21Input(nv21, 2, 4, ImageRotation(2, 4, 180), output)
+    assertGray(output.pixelAt(47, 15), 130)
+    assertGray(output.pixelAt(80, 112), 0)
+    assertGray(output.pixelAt(0, 64), 0)
+
+    writeNv21Input(nv21, 2, 4, ImageRotation(2, 4, 270), output)
+    assertGray(output.pixelAt(15, 47), 19)
+    assertGray(output.pixelAt(112, 80), 112)
     assertGray(output.pixelAt(64, 0), 0)
   }
 }
 
 private fun assertGray(color: Int, expected: Int) {
-  assertThat((color shr 16) and 0xff).isWithin(1).of(expected)
-  assertThat((color shr 8) and 0xff).isWithin(1).of(expected)
-  assertThat(color and 0xff).isWithin(1).of(expected)
+  assertRgb(color, expected, expected, expected)
+}
+
+private fun assertRgb(
+  color: Int,
+  expectedRed: Int,
+  expectedGreen: Int,
+  expectedBlue: Int,
+) {
+  assertThat((color shr 16) and 0xff).isWithin(1).of(expectedRed)
+  assertThat((color shr 8) and 0xff).isWithin(1).of(expectedGreen)
+  assertThat(color and 0xff).isWithin(1).of(expectedBlue)
 }
 
 private fun IntArray.pixelAt(x: Int, y: Int): Int {
